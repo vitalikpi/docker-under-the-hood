@@ -36,7 +36,7 @@ int main(int argc, char *argv[]) {
 			}
 
 			if (WIFEXITED(wstatus)) {
-				exit(EXIT_FAILURE);
+				exit(WIFEXITED(wstatus));
 				printf("exited, status=%d\n", WEXITSTATUS(wstatus));
 			} else if (WIFSIGNALED(wstatus)) {
 				printf("killed by signal %d\n", WTERMSIG(wstatus));
