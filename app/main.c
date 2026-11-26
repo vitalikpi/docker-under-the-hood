@@ -24,9 +24,27 @@ int main(int argc, char *argv[]) {
 		   // Replace current program with calling program
 	    execv(command, &argv[3]);
 	} else {
-		   // We're in parent
-		   wait(NULL);
-		   //printf("Child terminated");
+		int wstatus;
+		pid_t w;
+
+		do {
+			w = waitpid(child_pid, &wstatus, WUNTRACED | WCONTINUED);
+			if (w == -1) {
+				perror("waitpid");
+				exit(EXIT_FAILURE);
+			}
+
+			if (WIFEXITED(wstatus)) {
+				printf("exited, status=%d\n", WEXITSTATUS(wstatus));
+			} else if (WIFSIGNALED(wstatus)) {
+				printf("killed by signal %d\n", WTERMSIG(wstatus));
+			} else if (WIFSTOPPED(wstatus)) {
+				printf("stopped by signal %d\n", WSTOPSIG(wstatus));
+			} else if (WIFCONTINUED(wstatus)) {
+				printf("continued\n");
+			}
+		} while (!WIFEXITED(wstatus) && !WIFSIGNALED(wstatus));
+		exit(EXIT_SUCCESS);
 	}
 
 	return 0;
