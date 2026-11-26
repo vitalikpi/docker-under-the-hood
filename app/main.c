@@ -9,14 +9,14 @@ int main(int argc, char *argv[]) {
  	setbuf(stderr, NULL);
 
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
-	printf("Logs from your program will appear here!\n");
+	//printf("Logs from your program will appear here!\n");
 
 	// Uncomment this block to pass the first stage
 	//
 	char *command = argv[3];
 	int child_pid = fork();
 	if (child_pid == -1) {
-	    printf("Error forking!");
+	    //printf("Error forking!");
 	    return 1;
 	}
 
@@ -26,7 +26,7 @@ int main(int argc, char *argv[]) {
 	} else {
 		   // We're in parent
 		   wait(NULL);
-		   printf("Child terminated");
+		   //printf("Child terminated");
 	}
 
 	return 0;
