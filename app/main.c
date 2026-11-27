@@ -1,7 +1,12 @@
+#include <errno.h>
 #include <stdio.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/sendfile.h>
+#include <fcntl.h>
 
 // Usage: your_docker.sh run <image> <command> <arg1> <arg2> ...
 int main(int argc, char *argv[]) {
@@ -15,15 +20,97 @@ int main(int argc, char *argv[]) {
 	// Uncomment this block to pass the first stage
 	//
 	char *command = argv[3];
-	int child_pid = fork();
+	int child_pid = 0;//fork();
 	if (child_pid == -1) {
 	    //printf("Error forking!");
 	    return 1;
 	}
 
 	if (child_pid == 0) {
-		   // Replace current program with calling program
-	    execv(command, &argv[3]);
+		// 1. create a temp dir
+		char* temp_dir_templ = "/tmp/mydocker.XXXXXX";
+		char container_root[strlen(temp_dir_templ)];
+		strcpy(container_root, temp_dir_templ);
+		if (mkdtemp(container_root) == NULL) {
+			return EXIT_FAILURE;
+		}
+
+		// 2. create a chain of dirs in that tmp dir;
+		char exe_path[strlen(argv[3])]; // this string will be consumed by strtok
+		strcpy(exe_path, argv[3]);
+		char* exe_path_ptr = &exe_path[0];
+
+		char container_path[sizeof(container_root) + strlen(exe_path)];
+		strcpy(container_path, container_root);
+
+		char *prev_tok = strsep(&exe_path_ptr, "/");
+		char *tok;
+		while ((tok = strsep(&exe_path_ptr, "/")) != NULL) {
+			if (strlen(prev_tok) == 0) {
+				prev_tok = tok;
+				continue;
+			}
+ 			size_t container_path_len = strlen(container_path);
+			container_path[container_path_len] = '/';
+
+			container_path_len++;
+			strcpy(container_path+container_path_len, prev_tok);
+
+			container_path_len += strlen(prev_tok);
+			container_path[container_path_len] = '\0';
+
+			prev_tok = tok;
+			if (mkdir(container_path, 0700) != 0) {
+				return EXIT_FAILURE;
+			}
+		}
+
+		// 3. copy the file
+		size_t container_path_len = strlen(container_path);
+		container_path[container_path_len] = '/';
+
+		container_path_len++;
+		strcpy(container_path+container_path_len, prev_tok);
+
+		container_path_len += strlen(prev_tok);
+		container_path[container_path_len] = '\0';
+
+		int source_file = open(argv[3], O_RDONLY);
+		if (source_file == -1) {
+			return EXIT_FAILURE;
+		}
+
+		int dest_file = open(container_path, O_WRONLY | O_TRUNC | O_CREAT, 0700);
+		if (dest_file == -1) {
+			return EXIT_FAILURE;
+		}
+
+		off_t offset = 0;
+		while (1) {
+			ssize_t copy_res = sendfile(dest_file, source_file, &offset, 10240) != 0;
+			if (copy_res == -1) {
+				return EXIT_FAILURE;
+			} else if (copy_res == 0) {
+				break;
+			}
+		}
+		close(source_file);
+		close(dest_file);
+
+		// 5. chroot;
+		if (chroot(container_root) != 0) {
+			perror("chroot");
+			return EXIT_FAILURE;
+		}
+
+		// 6. chdir
+		if (chdir(container_root) != 0) {
+			perror("chdir");
+			return EXIT_FAILURE;
+		}
+
+		// 7. exec - Replace current program with calling program
+		execv(command, &argv[3]);
 	} else {
 		int wstatus;
 		pid_t w;
