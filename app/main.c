@@ -97,20 +97,23 @@ int main(int argc, char *argv[]) {
 		close(source_file);
 		close(dest_file);
 
-		// 5. chroot;
-		if (chroot(container_root) != 0) {
-			perror("chroot");
-			return EXIT_FAILURE;
-		}
-
-		// 6. chdir
+		// 5. chdir
 		if (chdir(container_root) != 0) {
 			perror("chdir");
 			return EXIT_FAILURE;
 		}
 
+
+		// 6. chroot;
+		if (chroot(container_root) != 0) {
+			perror("chroot");
+			return EXIT_FAILURE;
+		}
+
 		// 7. exec - Replace current program with calling program
-		execv(command, &argv[3]);
+		if (execv(command, &argv[3]) == -1) {
+			perror("execv");
+		}
 	} else {
 		int wstatus;
 		pid_t w;
