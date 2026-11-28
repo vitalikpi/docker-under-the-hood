@@ -17,7 +17,7 @@ int main(int argc, char *argv[]) {
 	setbuf(stdout, NULL);
  	setbuf(stderr, NULL);
 
-	if (unshare(CLONE_NEWPID) != 0) {
+	if (unshare(CLONE_NEWUSER | CLONE_NEWPID) != 0) {
 		perror("unshare");
 		return EXIT_FAILURE;
 	}
