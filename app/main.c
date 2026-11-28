@@ -1,3 +1,5 @@
+#define _GNU_SOURCE
+
 #include <errno.h>
 #include <stdio.h>
 #include <sys/wait.h>
@@ -7,6 +9,7 @@
 #include <string.h>
 #include <sys/sendfile.h>
 #include <fcntl.h>
+#include <sched.h>
 
 // Usage: your_docker.sh run <image> <command> <arg1> <arg2> ...
 int main(int argc, char *argv[]) {
@@ -14,13 +17,14 @@ int main(int argc, char *argv[]) {
 	setbuf(stdout, NULL);
  	setbuf(stderr, NULL);
 
-	// You can use print statements as follows for debugging, they'll be visible when running tests.
-	//printf("Logs from your program will appear here!\n");
+	if (unshare(CLONE_NEWPID) != 0) {
+		perror("unshare");
+		return EXIT_FAILURE;
+	}
 
-	// Uncomment this block to pass the first stage
-	//
 	char *command = argv[3];
-	int child_pid = 0;//fork();
+	int child_pid = fork();
+
 	if (child_pid == -1) {
 	    //printf("Error forking!");
 	    return 1;
