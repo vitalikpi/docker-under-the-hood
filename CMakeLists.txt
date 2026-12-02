@@ -3,5 +3,9 @@ project(mydocker C)
 
 set(CMAKE_C_STANDARD 11)
 
+find_package(CURL REQUIRED)
+
 add_executable(mydocker
-        app/main.c)
+        app/main.c lib/cjson/cJSON.c)
+
+target_link_libraries(mydocker PRIVATE CURL::libcurl)
