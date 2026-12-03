@@ -44,7 +44,7 @@ char* get_token(char* image) {
 		return NULL;
 	}
 
-	char* token_str = NULL;
+
 
 	curl = curl_easy_init();
 
@@ -76,31 +76,35 @@ char* get_token(char* image) {
 		goto finally_easy;
 	}
 
-	cJSON* json = cJSON_Parse(small_buf.str);
-	if (json == NULL) {
+	cJSON* root = cJSON_Parse(small_buf.str);
+	if (root == NULL) {
 		fprintf(stderr, "can't parse JSON: %s\n", small_buf.str);
 		goto finally_clean_body;
 	}
 
-	cJSON* token_element = cJSON_GetObjectItem(json, "token");
+	cJSON* token_element = cJSON_GetObjectItem(root, "token");
 	if (token_element == NULL) {
 		fprintf(stderr, "can't get token from JSON: %s\n", small_buf.str);
 		goto finally_clean_body;
 	}
 
-	char* token_value = cJSON_GetStringValue(token_element);
+	char* token_str = cJSON_GetStringValue(token_element);
+	if (token_element == NULL) {
+		fprintf(stderr, "can't get token string from JSON: %s\n", small_buf.str);
+		goto finally_clean_body;
+	}
 
 
-finally_clean_body:
-	free(small_buf.str);
+
 
 	/* always cleanup */
+	cJSON_Delete(root);
+finally_clean_body:
+	free(small_buf.str);
 finally_easy:
 	curl_easy_cleanup(curl);
-
 finally_global:
 	curl_global_cleanup();
-
 	return token_str;
 }
 
