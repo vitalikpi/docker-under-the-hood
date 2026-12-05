@@ -349,127 +349,23 @@ cleanup:
 	return result;
 }
 
-// Usage: your_docker.sh run <image> <command> <arg1> <arg2> ...
-int main(int argc, char *argv[]) {
-	// Disable output buffering
-	setbuf(stdout, NULL);
- 	setbuf(stderr, NULL);
+typedef struct ExternalExec {
+	char* exe_path;
+	char* argument;
+} ExternalExec;
 
-	// download
+typedef int (*exec_t)(void*);
 
-	char* temp_layers_dir_templ = "/tmp/mydocker.layers.XXXXXX";
-	char layers_dir[strlen(temp_layers_dir_templ)];
-	strcpy(layers_dir, temp_layers_dir_templ);
-	if (mkdtemp(layers_dir) == NULL) {
-		return EXIT_FAILURE;
-	}
-
-	size_t layers_count = 0;
-	download_layers(argv[2], layers_dir, &layers_count);
-
-	// do syscalls
-
-	if (unshare(CLONE_NEWUSER | CLONE_NEWPID) != 0) {
-		perror("unshare");
-		return EXIT_FAILURE;
-	}
-
-	char *command = argv[3];
-	int child_pid = fork();
+static int wait_fork(exec_t func, void* arg) {
+	const int child_pid = fork();
 
 	if (child_pid == -1) {
-	    //printf("Error forking!");
-	    return 1;
+		perror("fork");
+		return EXIT_FAILURE;
 	}
 
 	if (child_pid == 0) {
-		// 1. create a temp dir
-		char* temp_dir_templ = "/tmp/mydocker.XXXXXX";
-		char container_root[strlen(temp_dir_templ)];
-		strcpy(container_root, temp_dir_templ);
-		if (mkdtemp(container_root) == NULL) {
-			return EXIT_FAILURE;
-		}
-
-		// 2. create a chain of dirs in that tmp dir;
-		char exe_path[strlen(argv[3])]; // this string will be consumed by strtok
-		strcpy(exe_path, argv[3]);
-		char* exe_path_ptr = &exe_path[0];
-
-		char container_path[sizeof(container_root) + strlen(exe_path)];
-		strcpy(container_path, container_root);
-
-		char *prev_tok = strsep(&exe_path_ptr, "/");
-		char *tok;
-		while ((tok = strsep(&exe_path_ptr, "/")) != NULL) {
-			if (strlen(prev_tok) == 0) {
-				prev_tok = tok;
-				continue;
-			}
- 			size_t container_path_len = strlen(container_path);
-			container_path[container_path_len] = '/';
-
-			container_path_len++;
-			strcpy(container_path+container_path_len, prev_tok);
-
-			container_path_len += strlen(prev_tok);
-			container_path[container_path_len] = '\0';
-
-			prev_tok = tok;
-			if (mkdir(container_path, 0700) != 0) {
-				return EXIT_FAILURE;
-			}
-		}
-
-		// 3. copy the file
-		size_t container_path_len = strlen(container_path);
-		container_path[container_path_len] = '/';
-
-		container_path_len++;
-		strcpy(container_path+container_path_len, prev_tok);
-
-		container_path_len += strlen(prev_tok);
-		container_path[container_path_len] = '\0';
-
-		int source_file = open(argv[3], O_RDONLY);
-		if (source_file == -1) {
-			return EXIT_FAILURE;
-		}
-
-		int dest_file = open(container_path, O_WRONLY | O_TRUNC | O_CREAT, 0700);
-		if (dest_file == -1) {
-			return EXIT_FAILURE;
-		}
-
-		off_t offset = 0;
-		while (1) {
-			ssize_t copy_res = sendfile(dest_file, source_file, &offset, 10240) != 0;
-			if (copy_res == -1) {
-				return EXIT_FAILURE;
-			} else if (copy_res == 0) {
-				break;
-			}
-		}
-		close(source_file);
-		close(dest_file);
-
-		// 5. chdir
-		if (chdir(container_root) != 0) {
-			perror("chdir");
-			return EXIT_FAILURE;
-		}
-
-
-		// 6. chroot;
-		if (chroot(container_root) != 0) {
-			perror("chroot");
-			return EXIT_FAILURE;
-		}
-
-		// 7. exec - Replace current program with calling program
-		if (execv(command, &argv[3]) == -1) {
-			perror("execv");
-		}
+		return func(arg);
 	} else {
 		int wstatus;
 		pid_t w;
@@ -478,22 +374,150 @@ int main(int argc, char *argv[]) {
 			w = waitpid(child_pid, &wstatus, WUNTRACED | WCONTINUED);
 			if (w == -1) {
 				perror("waitpid");
-				exit(EXIT_FAILURE);
+				return EXIT_FAILURE;
 			}
 
 			if (WIFEXITED(wstatus)) {
-				exit(WEXITSTATUS(wstatus));
-				printf("exited, status=%d\n", WEXITSTATUS(wstatus));
+				fprintf(stderr, "child exited, status=%d\n", WEXITSTATUS(wstatus));
+				return WEXITSTATUS(wstatus);
 			} else if (WIFSIGNALED(wstatus)) {
-				printf("killed by signal %d\n", WTERMSIG(wstatus));
+				fprintf(stderr, "killed by signal %d\n", WTERMSIG(wstatus));
+				return EXIT_FAILURE;
 			} else if (WIFSTOPPED(wstatus)) {
-				printf("stopped by signal %d\n", WSTOPSIG(wstatus));
+				fprintf(stderr, "stopped by signal %d\n", WSTOPSIG(wstatus));
 			} else if (WIFCONTINUED(wstatus)) {
-				printf("continued\n");
+				fprintf(stderr, "continued\n");
 			}
 		} while (!WIFEXITED(wstatus) && !WIFSIGNALED(wstatus));
-		exit(EXIT_SUCCESS);
+
+		fprintf(stderr, "exited is an unexpected way\n");
+		return EXIT_FAILURE;
+	}
+}
+
+static int isolate(void* arg) {
+	ExternalExec* args = arg;
+
+	// 1. create a temp dir
+	char* temp_dir_templ = "/tmp/mydocker.XXXXXX";
+	char container_root[strlen(temp_dir_templ)];
+	strcpy(container_root, temp_dir_templ);
+	if (mkdtemp(container_root) == NULL) {
+		return EXIT_FAILURE;
 	}
 
-	return 0;
+
+	// 2. create a chain of dirs in that tmp dir;
+	char exe_path[strlen(args->exe_path)]; // this string will be consumed by strtok
+	strcpy(exe_path, exe_path);
+	char* exe_path_ptr = &exe_path[0];
+
+	char container_path[sizeof(container_root) + strlen(exe_path)];
+	strcpy(container_path, container_root);
+
+	char *prev_tok = strsep(&exe_path_ptr, "/");
+	char *tok;
+	while ((tok = strsep(&exe_path_ptr, "/")) != NULL) {
+		if (strlen(prev_tok) == 0) {
+			prev_tok = tok;
+			continue;
+		}
+ 		size_t container_path_len = strlen(container_path);
+		container_path[container_path_len] = '/';
+
+		container_path_len++;
+		strcpy(container_path+container_path_len, prev_tok);
+
+		container_path_len += strlen(prev_tok);
+		container_path[container_path_len] = '\0';
+
+		prev_tok = tok;
+		if (mkdir(container_path, 0700) != 0) {
+			return EXIT_FAILURE;
+		}
+	}
+
+	// 3. copy the file
+	size_t container_path_len = strlen(container_path);
+	container_path[container_path_len] = '/';
+
+	container_path_len++;
+	strcpy(container_path+container_path_len, prev_tok);
+
+	container_path_len += strlen(prev_tok);
+	container_path[container_path_len] = '\0';
+
+	int source_file = open(exe_path, O_RDONLY);
+	if (source_file == -1) {
+		return EXIT_FAILURE;
+	}
+
+	int dest_file = open(container_path, O_WRONLY | O_TRUNC | O_CREAT, 0700);
+	if (dest_file == -1) {
+		return EXIT_FAILURE;
+	}
+
+	off_t offset = 0;
+	while (1) {
+		ssize_t copy_res = sendfile(dest_file, source_file, &offset, 10240) != 0;
+		if (copy_res == -1) {
+			return EXIT_FAILURE;
+		} else if (copy_res == 0) {
+			break;
+		}
+	}
+	close(source_file);
+	close(dest_file);
+
+	// 5. chdir
+	if (chdir(container_root) != 0) {
+		perror("chdir");
+		return EXIT_FAILURE;
+	}
+
+
+	// 6. chroot;
+	if (chroot(container_root) != 0) {
+		perror("chroot");
+		return EXIT_FAILURE;
+	}
+
+	// 7. exec - Replace current program with calling program
+	if (execv(args->exe_path, &args->argument) == -1) {
+		perror("execv");
+	}
+
+	return EXIT_SUCCESS;
+}
+
+// Usage: your_docker.sh run <image> <command> <arg1> <arg2> ...
+int main(int argc, char *argv[]) {
+	// Disable output buffering
+	setbuf(stdout, NULL);
+ 	setbuf(stderr, NULL);
+
+	// download
+
+	/*char* temp_layers_dir_templ = "/tmp/mydocker.layers.XXXXXX";
+	char layers_dir[strlen(temp_layers_dir_templ)];
+	strcpy(layers_dir, temp_layers_dir_templ);
+	if (mkdtemp(layers_dir) == NULL) {
+		return EXIT_FAILURE;
+	}
+
+	size_t layers_count = 0;
+	download_layers(argv[2], layers_dir, &layers_count);*/
+
+	// do syscalls
+
+	if (unshare(CLONE_NEWUSER | CLONE_NEWPID) != 0) {
+		perror("unshare");
+		return EXIT_FAILURE;
+	}
+
+	ExternalExec arg;
+	arg.exe_path = argv[3];
+	arg.argument = argv[4];
+
+	return wait_fork(isolate, &arg);
 }
