@@ -324,35 +324,34 @@ char** download_layers(char* image, char* path, size_t* files_count) {
 
 	char* manifest_digest = get_manifest_digest(token); GUARD(manifest_digest != NULL);
 
-	size_t layers_count = 0;
-	char** layers = get_layer_digests(token, manifest_digest, &layers_count); GUARD(layers != NULL);
+	char** layers = get_layer_digests(token, manifest_digest, files_count); GUARD(layers != NULL);
 
 	char** result = NULL;
 
-	if (layers_count > 0) {
-		size_t result_size = sizeof(char*)*layers_count;
+	if (*files_count > 0) {
+		size_t result_size = sizeof(char*) * *files_count;
 		result = malloc(result_size);
 		memset(result, 0, result_size);
 	}
 
-	for (size_t i=0; i<layers_count; ++i) {
+	for (size_t i=0; i<*files_count; ++i) {
 		result[i] = download_layer(token, path, layers[i]); GUARD(result[i] != NULL);
 	}
 
 cleanup:
 	if (token != NULL) free(token);
 	if (manifest_digest != NULL) free(manifest_digest);
-	for (size_t i=0; i<layers_count; ++i) {
+	for (size_t i=0; i<*files_count; ++i) {
 		if (layers[i] != NULL) free(layers[i]);
 	}
 	free(layers);
 	return result;
 }
 
-typedef struct ExternalExec {
-	char* exe_path;
-	char* argument;
-} ExternalExec;
+typedef struct ExecArgs {
+	char* path;
+	char** argv;
+} ExecvArgs;
 
 typedef int (*exec_t)(void*);
 
@@ -366,54 +365,51 @@ static int wait_fork(exec_t func, void* arg) {
 
 	if (child_pid == 0) {
 		return func(arg);
-	} else {
-		int wstatus;
-		pid_t w;
-
-		do {
-			w = waitpid(child_pid, &wstatus, WUNTRACED | WCONTINUED);
-			if (w == -1) {
-				perror("waitpid");
-				return EXIT_FAILURE;
-			}
-
-			if (WIFEXITED(wstatus)) {
-				fprintf(stderr, "child exited, status=%d\n", WEXITSTATUS(wstatus));
-				return WEXITSTATUS(wstatus);
-			} else if (WIFSIGNALED(wstatus)) {
-				fprintf(stderr, "killed by signal %d\n", WTERMSIG(wstatus));
-				return EXIT_FAILURE;
-			} else if (WIFSTOPPED(wstatus)) {
-				fprintf(stderr, "stopped by signal %d\n", WSTOPSIG(wstatus));
-			} else if (WIFCONTINUED(wstatus)) {
-				fprintf(stderr, "continued\n");
-			}
-		} while (!WIFEXITED(wstatus) && !WIFSIGNALED(wstatus));
-
-		fprintf(stderr, "exited is an unexpected way\n");
-		return EXIT_FAILURE;
 	}
+
+	int wstatus;
+	pid_t w;
+
+	do {
+		w = waitpid(child_pid, &wstatus, WUNTRACED | WCONTINUED);
+		if (w == -1) {
+			perror("waitpid");
+			return EXIT_FAILURE;
+		}
+
+		if (WIFEXITED(wstatus)) {
+			//fprintf(stderr, "child exited, status=%d\n", WEXITSTATUS(wstatus));
+			return WEXITSTATUS(wstatus);
+		} else if (WIFSIGNALED(wstatus)) {
+			fprintf(stderr, "killed by signal %d\n", WTERMSIG(wstatus));
+			return EXIT_FAILURE;
+		} else if (WIFSTOPPED(wstatus)) {
+			fprintf(stderr, "stopped by signal %d\n", WSTOPSIG(wstatus));
+		} else if (WIFCONTINUED(wstatus)) {
+			fprintf(stderr, "continued\n");
+		}
+	} while (!WIFEXITED(wstatus) && !WIFSIGNALED(wstatus));
+
+	fprintf(stderr, "exited is an unexpected way\n");
+	return EXIT_FAILURE;
 }
 
+typedef struct IsolateArgs {
+	char* path;
+	char** argv;
+	char* container_root;
+} IsolateArgs;
+
 static int isolate(void* arg) {
-	ExternalExec* args = arg;
-
-	// 1. create a temp dir
-	char* temp_dir_templ = "/tmp/mydocker.XXXXXX";
-	char container_root[strlen(temp_dir_templ)];
-	strcpy(container_root, temp_dir_templ);
-	if (mkdtemp(container_root) == NULL) {
-		return EXIT_FAILURE;
-	}
-
+	IsolateArgs* args = arg;
 
 	// 2. create a chain of dirs in that tmp dir;
-	char exe_path[strlen(args->exe_path)]; // this string will be consumed by strtok
+	char exe_path[strlen(args->path)]; // this string will be consumed by strtok
 	strcpy(exe_path, exe_path);
 	char* exe_path_ptr = &exe_path[0];
 
-	char container_path[sizeof(container_root) + strlen(exe_path)];
-	strcpy(container_path, container_root);
+	char container_path[strlen(args->container_root) + strlen(exe_path)];
+	strcpy(container_path, args->container_root);
 
 	char *prev_tok = strsep(&exe_path_ptr, "/");
 	char *tok;
@@ -470,21 +466,32 @@ static int isolate(void* arg) {
 	close(dest_file);
 
 	// 5. chdir
-	if (chdir(container_root) != 0) {
+	if (chdir(args->container_root) != 0) {
 		perror("chdir");
 		return EXIT_FAILURE;
 	}
 
 
 	// 6. chroot;
-	if (chroot(container_root) != 0) {
+	if (chroot(args->container_root) != 0) {
 		perror("chroot");
 		return EXIT_FAILURE;
 	}
 
 	// 7. exec - Replace current program with calling program
-	if (execv(args->exe_path, &args->argument) == -1) {
+	if (execv(args->path, args->argv) == -1) {
 		perror("execv");
+	}
+
+	return EXIT_SUCCESS;
+}
+
+static int unpack(void* arg) {
+	ExecvArgs* args = arg;
+
+	if (execvp(args->path, args->argv) == -1) {
+		perror("unpack.execv");
+		return EXIT_FAILURE;
 	}
 
 	return EXIT_SUCCESS;
@@ -496,28 +503,59 @@ int main(int argc, char *argv[]) {
 	setbuf(stdout, NULL);
  	setbuf(stderr, NULL);
 
-	// download
+	// create a temp dir that will become a container root
+	char* temp_dir_templ = "/tmp/mydocker.XXXXXX";
+	char container_root[strlen(temp_dir_templ)+1];
+	strcpy(container_root, temp_dir_templ);
+	if (mkdtemp(container_root) == NULL) {
+		return EXIT_FAILURE;
+	}
 
-	/*char* temp_layers_dir_templ = "/tmp/mydocker.layers.XXXXXX";
-	char layers_dir[strlen(temp_layers_dir_templ)];
-	strcpy(layers_dir, temp_layers_dir_templ);
-	if (mkdtemp(layers_dir) == NULL) {
+	// download the userspace layers
+	char* layers_dir = "/tmp/mydocker.cache";
+	if (mkdir(layers_dir, 0700) != 0 && errno != EEXIST) {
+		perror("mkdir(/tmp/mydocker.cache)");
 		return EXIT_FAILURE;
 	}
 
 	size_t layers_count = 0;
-	download_layers(argv[2], layers_dir, &layers_count);*/
+	char** layers = download_layers(argv[2], layers_dir, &layers_count);
+	if (!layers_count) {
+		perror("download_layers");
+		return EXIT_FAILURE;
+	}
 
-	// do syscalls
+	// unpack layers one by one - order matters
+
+	for (int i = 0; i < layers_count; ++i) {
+		//printf("%s\n", layers[i]);
+		char* tar_argv[6];
+		tar_argv[0] = "tar";
+		tar_argv[1] = "-xf";
+		tar_argv[2] = layers[i];
+		tar_argv[3] = "-C";
+		tar_argv[4] = container_root;
+		tar_argv[5] = NULL;
+
+		ExecvArgs arg;
+		arg.path = "tar";
+		arg.argv = tar_argv;
+		if (wait_fork(unpack, &arg) != EXIT_SUCCESS) {
+			perror("wait_fork(tar)");
+			return EXIT_FAILURE;
+		}
+	}
+
+	// isolate, fork and execute
 
 	if (unshare(CLONE_NEWUSER | CLONE_NEWPID) != 0) {
 		perror("unshare");
 		return EXIT_FAILURE;
 	}
 
-	ExternalExec arg;
-	arg.exe_path = argv[3];
-	arg.argument = argv[4];
+	ExecvArgs arg;
+	arg.path = argv[3];
+	arg.argv = &argv[4];
 
 	return wait_fork(isolate, &arg);
 }
