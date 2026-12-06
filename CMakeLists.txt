@@ -7,6 +7,9 @@ find_package(CURL REQUIRED)
 
 add_executable(mydocker
         app/main.c lib/cjson/cJSON.c
-        app/hub.h)
+        app/hub.h
+        app/http.h
+        app/guard.h
+        app/http.h)
 
 target_link_libraries(mydocker PRIVATE CURL::libcurl)
