@@ -69,4 +69,16 @@ If you are like me - chances are you never touched this relic and only did threa
 
 So how fork is different? - In Short it's a clone of the caller process. Yeah. I feel your question here - "if it's a clone - why in the world i need two identical processes running?".
 
-It's actually a trick. When you call `fork` both processes continue from the same place in code. But the parent process gets pid (process id) of a child and the child gets's `0`.
+It's actually a trick. When you call `fork` both processes continue from the same place in code. But the parent process gets pid (process id) of a child and the child gets `0`.
+
+![fork-debug.svg](assets/fork-debug.svg)
+
+So when you fork, one process ends in branch of `if` and another is `else`. I guess you can see how we can use it to do parallel work. I know it's weird. but you'll get over it.
+
+But wait for it there is more weirdness incoming - `exec`
+
+# Step 2. Exec
+
+Okay I warned you my friend. You can replace a current running process with another program. But why? This is a way to sping up another program! You fork it, the child branch replaces program and from there.
+
+![fork-exec.svg](assets/fork-exec.svg)
