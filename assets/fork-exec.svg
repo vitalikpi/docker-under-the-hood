@@ -56,7 +56,7 @@
       <set attributeName="opacity" to="1" begin="exec.begin + 0.5s" end="rest.end"/>
     </text>
 
-    <!-- ----- the program fork() copied: fades out on exec ----- -->
+    <!-- the program fork() copied: fades out on exec -->
     <g>
       <animate attributeName="opacity" values="1;0" begin="exec.begin" dur="0.5s"/>
       <set attributeName="opacity" to="0" begin="exec.begin + 0.5s" end="rest.end"/>
@@ -83,7 +83,7 @@
       </text>
     </g>
 
-    <!-- ----- the program exec() loaded: fades in ----- -->
+    <!-- the program exec() loaded: fades in -->
     <g opacity="0">
       <animate attributeName="opacity" values="0;1" begin="exec.begin + 0.5s" dur="0.5s"/>
       <set attributeName="opacity" to="1" begin="exec.end" end="rest.end"/>
