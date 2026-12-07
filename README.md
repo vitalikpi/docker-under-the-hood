@@ -33,4 +33,40 @@ Of course `C` has some costs. Memory management is not free, there are "landmine
 
 Couple of the things I'll use here to avoid doing something unnecessary - `libcurl` and `cJSON`. `libcurl` is an engine of `curl` - to talk to DockerHub servers via HTTP. And `cJSON` to parse that pesky `JSON`.
 
-... to be continued
+Without further due, let's build it. One step at a time.
+
+# Step 0. Basics
+
+Before we do anything we should clea the basics.
+
+## Syscalls 
+
+If you spent you life on Windows, or only programmed under frameworks like Spring Boot, FastAPI or Laravel and never touched Linux we need to set the ground (BTW that's my description - so don't take it as an offense).
+
+Since we decided to speak to the OS directly we need to know the way. And the way to do is called syscall  (a system call).
+
+Every time you open a file, socket or create a process you are using syscalls.
+
+Examples of syscalls we'll perform here are `unshare`, `fork`, `chroot`, `chmod`. For you the developer it will simply look like a function call.
+
+To learn more you can type:
+```bash
+man 2 unshare
+```
+
+There you'll see a reason for choosing `C` - all the examples are `C` examples. So you don't need to understand someone else abstraction wrapping `unshare`, `open` and instead you're speaking the abstraction that OS providing to you. Kinda like a framework, but the lowest possible level for application developer (yeah yeah, I know you can write Assembly, but you'll still use syscall mechanism).
+
+## something else
+
+...
+
+
+# Step 1. Fork ⑂
+
+Yeah `fork`. The famous UNIX way for parallel work.
+
+If you are like me - chances are you never touched this relic and only did threads and asyncs.
+
+So how fork is different? - In Short it's a clone of the caller process. Yeah. I feel your question here - "if it's a clone - why in the world i need two identical processes running?".
+
+It's actually a trick. When you call `fork` both processes continue from the same place in code. But the parent process gets pid (process id) of a child and the child gets's `0`.
