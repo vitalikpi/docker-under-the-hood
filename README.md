@@ -91,3 +91,149 @@ libcurl and cJSON. Yeah, it's kinda like using a framework. But think about this
 Remember that docker is not a virtual machine?
 
 Let me drag that curtain for you. It's a simple process! And you can launch it using tools in our tool box.
+
+TODO: illustration or code
+
+# Step 3. Container
+
+In Docker container looks like a separate OS. With it's own filesystem. That's what `chroot` system call does. It's a system call that changes a root directory of a process to some other directory. It's useful for us because we can create a directory that will contain our process. And that's a container! In BSD it's called jail, but the goal is the same - isolate file system and make the process think that it has it's own root directory. Of course the process should be inside of that directory.
+
+TODO: illustration
+
+# Step 4. Process and user isolation
+
+Now our process runs in its own container directory if it runs `ps` it will get a list of processes of the host. It will be able to send signals to those process and be a guest with too much privileges. Let's make that guest obey our rules. And our rules are simple - you don't touych the surroundings and play inside your container.
+
+Also, wouldn't be cool if our process thinks it's a running under superuser?
+
+Bother of these can be achieved with the `unshare(CLONE_NEWUSER | CLONE_NEWPID)` system call.
+
+As you can see - by doing it you are saying goodbye to the user who started parent process. And asking OS to give you a new process space. Think about a teenager leaving for a big life. `unshare` is parent kissing goodbye, and `chdir+chroot` is a teenager actually hauling boxes out on their own.
+
+From here you child process is on its own - they have their life: a own root directory (empty for now), their process space - whatever they start it will belong to them. But does it all come together into something like Docker? We can clone our process and replace it with some other code, duh!
+
+# Insight
+
+I think this is acore insight that Docker team had. There are many different applications, websites, http services, ntp servers, only God knows what else people are running on the computers. Now each of them has their own dependencies. Some are statically compiled, some expect curl dinamic library in the path, not any curl but specific version and maybe built with libssl. If you are a .NET or Windows programmer you probably recognize this - it's something called [DLL Hell](https://en.wikipedia.org/wiki/DLL_hell). Here is the insight: 
+
+> what if instead of carefully managing all the dependencies we simply copy a whole OS user space (all the utilities, binaries, etc.)?
+
+Why is it event possible? Isn't OS is a whole? Turns out with Linux it's not - there is a kernel, Linus' promise not to break userspace, and a userspace. Ubuntu has its own user space, Arch - its own, etc. So you can heave one kernel but multiple different userspaces. Which means - one physical computer, with Linux but with multiple applications running under different user spaces and with different depenedncies. All isolated of each other, thinking they are single tenants. No need to manage Virtual Machines. There is no VM overhead. Isn't it beautiful?
+
+At the same time Docker team wasn't a single team who came to this insight. What they did is one mroe step forward - removal of friction.Most of these syscalls were available well before Docker arrived. But you had to be a nerd to be able to use it. in addition to runtime they invented a way to declaratively say what it is that you want to run on (the userspace), be it alpine, ubuntu or anything else. Build your own images and push and pull them just like git commits.
+
+We effectively have a toy runtime to run applications, but we don't have the userspace to pull. Fortunately Docker Hub already exist and we can simply pull them. Let's do it!
+
+# Step 5. Authentication dance
+
+DockerHub allow anonymous access, but you still have to grab that bearer token. Let's do it really quick:
+
+```bash
+curl "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/busybox:pull"
+```
+
+You'll get something like this
+```JSON
+{
+  "token":"eyJhb...",
+  "access_token":"eyJhb...",
+  "expires_in":300,
+  "issued_at":"2026-11-29T13:40:58.253326839Z"
+}
+```
+
+If you did any development in the last 10 years - you know what to do. If you did not - treat the value in `token` field as your ticket  to do things. It expires after some time. So come back and get a new one if you see 401 for no good reason. 
+
+# Step 6. Manifests, manifest, image
+
+You can't simply put the image on th Internet. Docker Works on multiple architectures. So there must be a way to grab a different image for Intel and for Apple Silicon. So the must be a some kind of manifest telling us where to find image that fit our hardware.
+
+Let's actually try to inspect an image manifest.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.docker.distribution.manifest.v2+json" "https://registry.hub.docker.com/v2/library/busybox/manifests/latest" -o manifests.json
+```
+
+```json
+{
+  "manifests": [
+    {
+      "annotations": {
+        "com.docker.official-images.bashbrew.arch": "amd64",
+        "org.opencontainers.image.base.name": "scratch",
+        "org.opencontainers.image.created": "2026-09-08T23:04:09Z",
+        "org.opencontainers.image.revision": "066dbf90090ab2dbb905310fac2fa10ea39a7ba6",
+        "org.opencontainers.image.source": "https://github.com/docker-library/busybox.git",
+        "org.opencontainers.image.url": "https://hub.docker.com/_/busybox",
+        "org.opencontainers.image.version": "1.38.0-glibc"
+      },
+      "digest": "sha256:f97baa533a26513c453a362be331a43eb60214302f449c16571b23cea141dce4",
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      },
+      "size": 610
+    },
+    ...
+  ],
+  "mediaType": "application/vnd.oci.image.index.v1+json",
+  "schemaVersion": 2
+}
+```
+Hm, it's not a manifest. It's more of a manifest of manifests. Let's choose one of those array values and pay attention to `platform` and `digest`. Looks like there are a lot of different images, for mutiple OSes and architectures. Let's pick one that works for us Linux+amd64. And try to fetch it from the same  
+
+```bash
+curl -L -H "Authorization: Bearer $TOKEN"  "https://registry.hub.docker.com/v2/library/busybox/blobs/$DIGEST"
+```
+
+This time there is something interesting - `layers`. It's only one of them. Let's try to gram it:
+
+```curl -L -H "Authorization: Bearer $TOKEN"  "https://registry.hub.docker.com/v2/library/busybox/blobs/$BLOB_DIGEST" -o layer.tar
+
+```
+
+AS you may see - it's a simple tar archive. Unpack it and you'll see something that looks like a userspace of a Linux dstro:
+
+```bash
+cat blob.tar | tar -xz -C "root"
+cd root
+ls -la
+```
+
+TODO: show how it looks
+
+If you every touched unix like system you can easily recognize it - it's a set of user tools and utilities.
+
+Here we are. We have an archive that contains all of the dependenies. All we need now is put it into oure new container root, copy our program, fork and exec.
+
+# Step 7. Talk to docker DockerHub from mydocker
+
+Here I started to regret choosing `C` but it turned out to be not that bad. Code is a bit verbose, but all the heavy lifting is done by `libcurl` and `cJSON`.
+
+There is no hidden currents - it's straight replication of what we've done manually on a previous step.
+
+If you are really curious:
+1. [http.h](app/http.h) - has basic abstraction to get the response in memory or in file
+2. [hub.h](app/hub.h) - has all the DockerHub-specific parsing
+3. [main.c](app/main.c) - shelling out to unpack tar
+
+One thing that worth attention is "shelling out". I us the same `fork+exec` mechanism to use external application `tar` to unpack layer. Isn't it cool?
+
+# Step 8. Putting everything together
+
+By now we have all the components:
+1. Download image
+2. Unpack it to a temp directory
+3. unshare
+4. Fork+exec
+
+And that's exactly what you see in [main.c](app/main.c)
+
+# Summary
+
+We've taken a few tools, built a simple runtime that downloads  docker image, unpacks it and run it isolated environment.
+
+Of course Docker is much larger. Things that was deliberately skipped for brevity are pivot_root, networking, copy-on-write file system and many other things. What's next? I encourage you to lurk for mroe materials:
+
+1. 
