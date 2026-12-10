@@ -205,7 +205,7 @@ As you can see - by doing it you are saying goodbye to the user who started pare
 
 From here your child process is on its own - they have their life: their own root directory (empty for now), their process space - whatever they start it will belong to them. But does it all come together into something like Docker? We can clone our process and replace it with some other code, duh!
 
-# Insight
+# Make a coffee brake for an insight
 
 I think this is a core insight that Docker team had. There are many different applications, websites, http services, ntp servers, only God knows what else people are running on the computers. Now each of them has their own dependencies. Some are statically compiled, some expect curl dynamic library in the path, not any curl but specific version and maybe built with libssl. If you are a .NET or Windows programmer you probably recognize this - it's something called [DLL Hell](https://en.wikipedia.org/wiki/DLL_hell). Here is the insight:
 
@@ -217,10 +217,10 @@ At the same time Docker team wasn't a single team who came to this insight. What
 
 We effectively have a toy runtime to run applications, but we don't have the userspace to pull. Fortunately Docker Hub already exists and we can simply pull them. Let's do it!
 
-# Step 5. HTTP and JSON
+# Step 5. Figure out HTTP and JSON
 Before we start poking Docker Hub. We have to set the way to call it, read and parse the response.
 
-It's not an easy thing to do in C. You have nothing for free here. As agreed I'll use libcurl to call endpoints. All the HTTP specific code is located in [http.h](app/http.h).
+It's not an easy thing to do in C. You have nothing for free here. As agreed I'll use libcurl to call endpoints and cJSON to parse the output. All the HTTP specific code is located in [http.h](app/http.h).
 
 A common code using libcurl is pretty simple [original](https://curl.se/libcurl/c/CURLOPT_HTTPGET.html).
 ```c++
@@ -241,11 +241,12 @@ int main(void)
 }
 ```
 
-Of course sometimes we need to receive a body of from of a response into memory or file, read the response code, etc.
+Of course sometimes we need to receive a body from a response into memory or file, read the response code, etc.
 
-Each of those cases are covered in [http.h](app/http.h). If you're implementing it yourself - it's a lot of fun. This is literally first time I use linked list outside leetcode. See [curl_slist_append](https://curl.se/libcurl/c/curl_slist_append.htm)
+Each of those cases are covered in [http.h](app/http.h). If you're implementing it yourself - it's a lot of fun. This is literally first time I used linked list outside Leetcode. See [curl_slist_append](https://curl.se/libcurl/c/curl_slist_append.htm).
+As for cJSON - you'll pick it up along the way.
 
-# Step 5. Authentication dance
+# Step 6. Authentication dance
 
 DockerHub allows anonymous access, but you still have to grab that bearer token. Let's do it really quick:
 
@@ -263,9 +264,9 @@ You'll get something like this
 }
 ```
 
-If you did any development in the last 10 years - you know what to do. If you did not - treat the value in `token` field as your ticket to do things. It expires after some time. So come back and get a new one if you see 401 for no good reason.
+If you did any web development in the last 15 years - you know what to do. If you do not know - treat the value in `token` field as your ticket to do things. It expires after some time. So come back and get a new one if you see 401 for no good reason.
 
-# Step 6. Manifests, manifest, image
+# Step 7. Manifests, manifest, image
 
 You can't simply put the image on the Internet. Docker works on multiple architectures. So there must be a way to grab a different image for Intel and for Apple Silicon. So there must be some kind of manifest telling us where to find an image that fits our hardware.
 
@@ -328,7 +329,7 @@ If you ever touched a unix-like system you can easily recognize it - it's a set 
 
 Here we are. We have an archive that contains all of the dependencies. All we need now is put it into our new container root, copy our program, fork and exec.
 
-# Step 7. Talk to docker DockerHub from mydocker
+# Step 8. Talk to DockerHub from mydocker
 
 Here I started to regret choosing C but it turned out to be not that bad. Code is a bit verbose, but all the heavy lifting is done by `libcurl` and `cJSON`.
 
@@ -341,7 +342,7 @@ If you are really curious:
 
 One thing worth attention is "shelling out". I use the same `fork+exec` mechanism to use external application `tar` to unpack layer. Isn't it cool?
 
-# Step 8. Putting everything together
+# Step 9. Putting everything together
 
 By now we have all the components:
 1. Download image
