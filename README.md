@@ -122,9 +122,11 @@ Wild guess - you are already a seasoned programmer and you have opinions and you
 
 Here I used gcc, cmake and [JetBrains CLion](https://www.jetbrains.com/clion/) on Ubuntu (You'll not be able to build this code on MacOS - some syscalls are different)
 
-If you are a beginner, install Ubuntu, Install CLion, it's free for non-commercial use.
+![clion.png](assets/clion.png)
 
-One thing you might need to do at least temporary is
+If you are a beginner, install Ubuntu and CLion. Both are free (clion is for non-commercial use).
+
+One thing you might need to do is:
 
 ```bash
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -139,14 +141,33 @@ This is something that will keep you sane while debugging your code.
 #define GUARD(cond) if(!(cond)) { goto cleanup; }
 ```
 
-If you professionally programmed C, I feel that you might hate me for this. For anyone who is going to write C - don't do this at home.
+As you see my code is sprinkled with things like this:
+```c
+void do_something() {
+    int op_result = -1;
+    
+    char* some_str = malloc(...); GUARD(some_str != NULL);
+    
+    op_result = some_io(...); GUARD(op_result != -1);
 
-I had few excuses to have this:
-1. C is verbose enough. Proper error handling will make the code flow incomprehensible for people used to exceptions.
-2. We don't write production ready code.
-3. I am missing exceptions.
 
-If your programming book told you avoid `goto` as a death sin - do not stop here. I'm not crazy. It's something that is OK in C. More on this: [Centralized exiting of functions](https://www.kernel.org/doc/html/latest/process/coding-style.html#centralized-exiting-of-functions)
+cleanup:
+    if (some_str != NULL) {
+        free(some_str);
+        some_str = NULL;
+    }
+}
+```
+Those `GUARD`s are "poor man's error handling". 
+
+If you professionally programmed C, I feel that you might hate me for this. For anyone who is going to write C - don't do this at work.
+
+I have few excuses:
+1. C is verbose. Proper error handling will discourage reading the code - it will be too verbose.
+2. It's not production ready code.
+3. I am missing exceptions or at least Rust's Result<> 
+
+If your programming book told you avoid `goto` as a deadly sin - do not stop reading here. I'm not crazy. It's something that is OK in C. More on this: [Centralized exiting of functions](https://www.kernel.org/doc/html/latest/process/coding-style.html#centralized-exiting-of-functions) (Linux kernel coding style)
 
 ## Step 2. Spin a child process
 
@@ -157,24 +178,14 @@ When you run something like:
 docker run alpine:latest /bin/echo hey
 ```
 
-Docker spins up a process to run `/bin/echo` with argument `hey` and monitors that process.
+Docker spins up a process to run `/bin/echo` with an argument `hey` and monitors that process.
 
-In our implementation this code is in [main.c](app/main.c)
+In my implementation the code is in [main.c](app/main.c)
 Fork and wait portion is in `wait_fork` function and `exec` portion is in `isolate`.
 
-For now it's a bit too much of details. But in pseudo code in looks like this:
+For now, it's a bit too much of details. But in pseudocode it looks like this:
 
-```c
-pid == fork()
-
-if (pid == 0) {
-    
-} else {
-    wait(pid)
-}
-```
-
-
+![fork-wait.svg](assets/fork-wait.svg)
 
 # Step 3. Container
 
@@ -317,5 +328,3 @@ And that's exactly what you see in [main.c](app/main.c)
 We've taken a few tools, built a simple runtime that downloads a docker image, unpacks it and runs it in an isolated environment.
 
 Of course Docker is much larger. Things that were deliberately skipped for brevity are pivot_root, networking, copy-on-write file system and many other things. What's next? I encourage you to lurk for more materials:
-
-1. 

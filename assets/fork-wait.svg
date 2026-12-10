@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" role="img">
+  <title>A parent process forks. The child calls exec and becomes echo, while the parent blocks on wait(pid). echo prints "hey" and exits; its exit status travels back to the parent, wait() returns, and the parent moves on.</title>
+
+  <!-- ===== STYLES ===== -->
+  <style>
+    svg {
+      --muted: #6b7a93;
+      --ink: #1f2937;
+      --panel: #f6f8fb;
+      --parent: #2f6fed;
+      --child: #13987f;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --muted: #8a98b3;
+        --ink: #e5e7eb;
+        --panel: #161b22;
+        --parent: #4d86ff;
+        --child: #1fb497;
+      }
+    }
+    text          { font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .code, .hint, .out, .cursor, .pill-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .code         { fill: var(--ink); font-size: 14px; }
+    .panel        { fill: var(--panel); stroke-width: 2; }
+    .title        { fill: #fff; font-size: 14px; font-weight: 700; }
+    .caption      { fill: var(--muted); font-size: 18px; font-weight: 700; }
+    .out          { font-size: 14px; font-weight: 700; }
+    .hint         { font-size: 13px; font-weight: 700; }
+    .cursor       { font-size: 12px; }
+    .pill         { fill: var(--child); }
+    .pill-text    { fill: #fff; font-size: 13px; font-weight: 700; }
+
+    .parent .panel  { stroke: var(--parent); }
+    .parent .head   { fill: var(--parent); }
+    .parent .line   { fill: var(--parent); fill-opacity: .18; }
+    .parent .cursor, .parent .hint, .parent .out { fill: var(--parent); }
+
+    .child .panel   { stroke: var(--child); }
+    .child .head    { fill: var(--child); }
+    .child .line    { fill: var(--child); fill-opacity: .18; }
+    .child .cursor, .child .hint, .child .out { fill: var(--child); }
+  </style>
+
+  <!-- ===== CHILD (right) — drawn first so it slides out from under the parent ===== -->
+  <g class="child" opacity="0">
+    <set attributeName="opacity" to="1" begin="clone.begin" end="exit.begin"/>
+    <!-- the child exits: the whole panel fades away -->
+    <animate attributeName="opacity" values="1;0" begin="exit.begin" dur="0.6s"/>
+    <animateTransform attributeName="transform" type="translate"
+                      values="-310 0; 0 0" begin="clone.begin" dur="1s" fill="freeze"
+                      calcMode="spline" keyTimes="0;1" keySplines="0.4 0 0.2 1"/>
+
+    <rect class="panel" x="325" y="20" width="300" height="172" rx="10"/>
+    <path class="head" d="M335 20 h280 a10 10 0 0 1 10 10 v16 h-300 v-16 a10 10 0 0 1 10 -10 z"/>
+    <text class="title" x="340" y="38">child
+      <set attributeName="opacity" to="0" begin="exec.begin + 0.5s" end="rest.end"/>
+    </text>
+    <text class="title" x="340" y="38" opacity="0">child → echo
+      <set attributeName="opacity" to="1" begin="exec.begin + 0.5s" end="rest.end"/>
+    </text>
+
+    <!-- the program fork() copied: fades out on exec -->
+    <g>
+      <animate attributeName="opacity" values="1;0" begin="exec.begin" dur="0.5s"/>
+      <set attributeName="opacity" to="0" begin="exec.begin + 0.5s" end="rest.end"/>
+
+      <!-- debugger "current line" -->
+      <rect class="line" x="326" y="54" width="298" height="22">
+        <set attributeName="y" to="76" begin="check.begin"  end="rest.end"/>
+        <set attributeName="y" to="98" begin="branch.begin" end="rest.end"/>
+      </rect>
+      <text class="cursor" x="333" y="70">▶
+        <set attributeName="y" to="92"  begin="check.begin"  end="rest.end"/>
+        <set attributeName="y" to="114" begin="branch.begin" end="rest.end"/>
+      </text>
+
+      <text class="code" x="359" y="70">int pid == fork()</text>
+      <text class="code" x="359" y="92">if (pid == 0) {</text>
+      <text class="code" x="376" y="114">exec("echo", "hey");</text>
+      <text class="code" x="359" y="136">} else {</text>
+      <text class="code" x="376" y="158">wait(pid)</text>
+      <text class="code" x="359" y="180">}</text>
+
+      <text class="hint" x="515" y="70" opacity="0">pid: 0
+        <set attributeName="opacity" to="1" begin="ret.begin" end="rest.end"/>
+      </text>
+    </g>
+
+    <!-- the program exec() loaded: fades in -->
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1" begin="exec.begin + 0.5s" dur="0.5s"/>
+      <set attributeName="opacity" to="1" begin="exec.end" end="rest.end"/>
+
+      <rect class="line" x="326" y="54" width="298" height="22">
+        <set attributeName="y" to="76" begin="run.begin"        end="rest.end"/>
+        <set attributeName="y" to="98" begin="run.begin + 1.2s" end="rest.end"/>
+      </rect>
+      <text class="cursor" x="333" y="70">▶
+        <set attributeName="y" to="92"  begin="run.begin"        end="rest.end"/>
+        <set attributeName="y" to="114" begin="run.begin + 1.2s" end="rest.end"/>
+      </text>
+
+      <text class="code" x="359" y="70">main(argv) {</text>
+      <text class="code" x="376" y="92">print(argv[1]);</text>
+      <text class="code" x="376" y="114">return 0;</text>
+      <text class="code" x="359" y="136">}</text>
+    </g>
+  </g>
+
+  <!-- stdout lives outside the child, so it stays after the child is gone -->
+  <text class="out" x="335" y="222" fill="var(--child)" opacity="0">&gt; hey
+    <set attributeName="opacity" to="1" begin="run.begin + 0.6s" end="rest.end"/>
+  </text>
+
+  <!-- ===== PARENT (left) ===== -->
+  <g class="parent">
+    <rect class="panel" x="15" y="20" width="300" height="172" rx="10"/>
+    <path class="head" d="M25 20 h280 a10 10 0 0 1 10 10 v16 h-300 v-16 a10 10 0 0 1 10 -10 z"/>
+    <text class="title" x="30" y="38">parent</text>
+
+    <rect class="line" x="16" y="54" width="298" height="22">
+      <set attributeName="y" to="76"  begin="check.begin"  end="rest.end"/>
+      <set attributeName="y" to="142" begin="branch.begin" end="rest.end"/>
+      <set attributeName="y" to="164" begin="rest.begin"   end="rest.end"/>
+    </rect>
+    <text class="cursor" x="23" y="70">▶
+      <set attributeName="y" to="92"  begin="check.begin"  end="rest.end"/>
+      <set attributeName="y" to="158" begin="branch.begin" end="rest.end"/>
+      <set attributeName="y" to="180" begin="rest.begin"   end="rest.end"/>
+    </text>
+
+    <text class="code" x="49" y="70">int pid == fork()</text>
+    <text class="code" x="49" y="92">if (pid == 0) {</text>
+    <text class="code" x="66" y="114">exec("echo", "hey");</text>
+    <text class="code" x="49" y="136">} else {</text>
+    <text class="code" x="66" y="158">wait(pid)</text>
+    <text class="code" x="49" y="180">}</text>
+
+    <text class="hint" x="205" y="70" opacity="0">pid: 1234
+      <set attributeName="opacity" to="1" begin="ret.begin" end="rest.end"/>
+    </text>
+
+    <!-- blocked in wait(): a blinking hourglass -->
+    <g opacity="0">
+      <set attributeName="opacity" to="1" begin="branch.begin" end="rest.begin"/>
+      <text x="152" y="158" font-size="14">⏳
+        <animate attributeName="opacity" values="1;0.25;1" dur="1s" repeatCount="indefinite"/>
+      </text>
+    </g>
+    <text class="hint" x="152" y="158" opacity="0">status: 0
+      <set attributeName="opacity" to="1" begin="rest.begin" end="rest.end"/>
+    </text>
+  </g>
+
+  <!-- ===== exit status flying from the child back to the parent ===== -->
+  <g opacity="0">
+    <set attributeName="opacity" to="1" begin="exit.begin" end="exit.end"/>
+    <rect class="pill" x="-40" y="-14" width="80" height="28" rx="14"/>
+    <text class="pill-text" x="0" y="5" text-anchor="middle">exit 0</text>
+    <animateMotion path="M 475 110 L 200 153" begin="exit.begin" dur="1.2s"
+                   calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.4 0 0.2 1"/>
+  </g>
+
+  <!-- ===== CAPTIONS — each one also acts as the timer for its step ===== -->
+  <text class="caption" x="320" y="280" text-anchor="middle" opacity="0">1. Parent stops on fork()
+    <set attributeName="opacity" to="1" begin="atfork.begin" end="atfork.end"/>
+    <animate id="atfork" attributeName="opacity" from="1" to="1" begin="0.5s; rest.end" dur="1.5s"/>
+  </text>
+  <text class="caption" x="320" y="280" text-anchor="middle" opacity="0">2. The kernel clones it
+    <set attributeName="opacity" to="1" begin="clone.begin" end="clone.end"/>
+    <animate id="clone" attributeName="opacity" from="1" to="1" begin="atfork.end" dur="1s"/>
+  </text>
+  <text class="caption" x="320" y="280" text-anchor="middle" opacity="0">3. fork() returns twice
+    <set attributeName="opacity" to="1" begin="ret.begin" end="check.end"/>
+    <animate id="ret" attributeName="opacity" from="1" to="1" begin="clone.end" dur="2s"/>
+    <animate id="check" attributeName="opacity" from="1" to="1" begin="ret.end" dur="1.2s"/>
+  </text>
+  <text class="caption" x="320" y="280" text-anchor="middle" opacity="0">4. Child goes to exec, parent to wait
+    <set attributeName="opacity" to="1" begin="branch.begin" end="branch.end"/>
+    <animate id="branch" attributeName="opacity" from="1" to="1" begin="check.end" dur="1.5s"/>
+  </text>
+  <text class="caption" x="320" y="280" text-anchor="middle" opacity="0">5. exec() turns the child into echo
+    <set attributeName="opacity" to="1" begin="exec.begin" end="exec.end"/>
+    <animate id="exec" attributeName="opacity" from="1" to="1" begin="branch.end" dur="1s"/>
+  </text>
+  <text class="caption" x="320" y="280" text-anchor="middle" opacity="0">6. echo runs, the parent is blocked
+    <set attributeName="opacity" to="1" begin="run.begin" end="run.end"/>
+    <animate id="run" attributeName="opacity" from="1" to="1" begin="exec.end" dur="2s"/>
+  </text>
+  <text class="caption" x="320" y="280" text-anchor="middle" opacity="0">7. echo exits, wait() returns its status
+    <set attributeName="opacity" to="1" begin="exit.begin" end="rest.end"/>
+    <animate id="exit" attributeName="opacity" from="1" to="1" begin="run.end" dur="1.2s"/>
+    <!-- Final hold; the loop restarts when it ends -->
+    <animate id="rest" attributeName="opacity" from="1" to="1" begin="exit.end" dur="3s"/>
+  </text>
+</svg>
