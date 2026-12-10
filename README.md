@@ -7,44 +7,45 @@ Docker is almost 14 years old. It's long past hype stage of the adoption cycle. 
 
 Every tutorial says it's not a virtual machine but at the same time it has all the attributes of one: isolated environment and networking.
 
-So what is it really? After 10 years if using Docker I finally decided to pop the hood and see what's there.
+So what is it really? After 10 years of using Docker I finally decided to pop the hood and see what's there.
 Thanks to [CodeCrafters](https://codecrafters.io) it was a pretty easy to keep the course.
 
 This article is for people not familiar with Linux nuts and bolts.
 For Windows veterans like me, for programmers busy doing applications but interested in how their workhorses doing the job.
-If you are Linux pro - please help me improve this article and code.
+If you are Linux pro - please help me improve this article and accompanying code.
 
-Also, Docker is no a single technology. It's a big product.
+Also, Docker is not a single technology. It's a big product.
 So to be precise - we are building a small runtime to launch applications with isolated filesystem and processes namespace.
-Networking, "copy-on-write" file system, Docker Hub internals and many things are not covered for brevity.
+Networking, "copy-on-write" file system, Docker Hub internals and many other things are not covered for brevity.
 
 # AI usage
+My rule here is: embrace struggle where it improves me, skip it where I risk doing something unnecessary.
 
 If you decide to build your own Docker yourself I highly recommend using AI only as a search or a "mentor".
 You can simply copy [CLAUDE.md](CLAUDE.md) and make sure your AI do not give you shortcuts.
 In "mentor mode" AI can:
 - give you references to legendary StackOverflow questions and LWN articles
-- teach you how to use man pages
+- explain unclear parts of man pages
 - help you when you are stuck. For example, I got stuck with Ubuntu's default `kernel.apparmor_restrict_unprivileged_userns=1`.
-Without AI I'd need to go of course and travers a half of the Internet to understand what's going on. With AI I was able to solve it in 15 minutes.
+  Without AI I'd need to go of course and traverse half of the Internet to understand what's going on. With AI I was able to solve it in 15 minutes.
 
 However, I don't recommend using AI to check if your program is correct or doing coding for you.
 The main point here is struggling with right things:
 - building code that touches OS calls
 - making bugs
 - stepping through a debugger hundreds of times
-- inspecting memory and variables 
+- inspecting memory and variables
 
 # A bit of history
 
 Docker is a byproduct of another business - dotCloud Inc. Folks who built it aimed at a different thing - something similar to Heroku.
-But they found demand in a containerization technology they built dotCloud upon. So they spun up a Docker Inc. and moved to Bay Area.
+But they found demand in a containerization technology they built dotCloud upon. Thats when Docker Inc.was incorporated and team moved to Bay Area.
 
 One thing to note - Docker is built on pillars that were already present in Linux kernel.
-Some of the of them - for decades.   
+Some of the of them - for decades.
 
 Also, Docker is not one of a kind. Just take a look at [OS-level virtualization
- wiki](https://en.wikipedia.org/wiki/OS-level_virtualization) and sort by start of development.
+wiki](https://en.wikipedia.org/wiki/OS-level_virtualization) and sort by start of development.
 You'll find `chroot` (1982), FreeBSD jail (200), LXC (2008) - those are just ones I heard about.
 
 But what made Docker unique and led it to become a de facto standard technology?
@@ -52,60 +53,58 @@ In my humble opinion it's Dockerfile, Docker Hub, and community.
 
 1. Dockerfile is like a common protocol everyone can use and build images in a repeatable way.
 2. Docker Hub is a way to share those images just like a on Instagram (emm... like Binary Instagram).
-3. Strong community is something that no good technology can survive without. 
+3. Strong community is something that no good technology can survive without.
 
 Think about open-source software. It became a thing in the 1980s but really took off with GitHub.
 Same thing with Docker - it was possible to isolate applications before Docker, but Docker made it easy and built a community around it.
 
-Let's grab our tools and start building our Docker. With ~~blackjack~~, and ... My applies I forgot to behave. Will not slip again.
+Let's grab our tools and start building our Docker. With ~~blackjack~~, and ... My apologies. I forgot to behave. Will not slip again.
 
-# Step 1. Set up your toolbelt
+# Step 1. Set up your tool belt
 
-Here I'll use C without `++`s. We are going to touch Linux primitives. And the best way to do it is to do without any frameworks in the way. After all we don't want to learn another framework - we better understand the basics, then any framework you'll see will be an easy thing to crack.
+Here I'll use C without `++`s. We are going to touch Linux primitives. And the best way to do it is without any frameworks in the way. After all we don't want to learn another framework - we better understand the basics, then any framework you'll see will be an easy thing to crack.
 
 Of course C has some costs. Memory management is not free, there are "landmines" everywhere - write past an array and no one will tell you up until you spent 2 hours figuring out why something on the stack has a weird value. But do not let C scare you - it's not that bad. As for pointers - just accept the reality that you have access to any piece of memory as if it is an array. And pointer is simply an index of that array. I promise you'll get over it.
 
 Couple of the things I'll use here - `libcurl` and `cJSON`. `libcurl` is an engine of `curl`. We'll use it to talk to DockerHub servers via HTTPS. And `cJSON` to parse that pesky `JSON`.
-I break my own rule of "no frameworks" on purpose. Maneuver to build HTTP client and JSON parser may cost us four weeks on C planet. And I like breaking the rules. Feels like I'm a little punk. 
+I break my own rule of "no frameworks" on purpose. Maneuver to build HTTP client and JSON parser may cost us four weeks on C planet. And I like breaking the rules. Feels like I'm a little punk.
 
-First let's learn something about UNIX-like systems. 
+First let's learn something about UNIX-like systems.
 
-## Syscalls 
+## Syscalls
 
 If you spent your life on Windows, or only programmed under frameworks like Spring Boot, FastAPI or Laravel and never touched Linux we need to set the ground (BTW that's my description - so don't take it as an offense).
 
-Since we decided to speak to the OS directly we need to know the way. And the way to do it is called a syscall (a system call). In Windows there is Win32/64 calls - in UNIX they are syscalls. 
+Since we decided to speak to the OS directly we need to know the way. And the way to do it is called a syscall (a system call). In Windows there is Win32/64 calls - in UNIX they are syscalls.
 
 Every time you open a file, socket or create a process under the hood you use syscalls.
 
-Examples of syscalls we'll need here are `unshare`, `fork`, `chroot`, `chmod`, `open`. For you, the developer it will simply look like a function call.
+Examples of syscalls we'll need here are `unshare`, `fork`, `chroot`, `chmod`, `open`. For you it will look like a function call.
 
 To learn more you can type:
 ```bash
 man 2 unshare
 ```
 
-There you'll see a reason for choosing C - all the examples are C examples. So you don't need to understand someone else's abstraction wrapping `unshare`, `open` and instead you're speaking the abstraction that the OS is providing you. Kinda like a framework, but the lowest possible level for application developer (yeah yeah, I know you can write Assembly, but you'll still use syscall mechanism).
+There you'll see a reason for choosing C - all the examples are in C. So you don't need to understand someone else's abstraction wrapping `unshare`, `open` and instead you're speaking the abstraction that the OS is providing. Kinda like a framework, but the lowest possible level for application developer.
 
 ### Fork ⑂
 
-The famous UNIX way for parallelism. Debated, frown upon, but still alive since 1962.
+The famous UNIX way for parallelism. Debated, frowned upon, but still alive.
 
-If you are like me - chances are you never touched this relic and only did threads and asyncs.
+If you are like me - chances are you never touched this relic and only did threads, asyncs and spawn.
 
-So how fork is different? - In short, it's a clone of the caller process. Yeah. I feel your question here - "if it's a clone - why in the world do I need two identical processes running?".
+So how fork is different? - In short, it's a clone of the caller process. I feel your question here - "if it's a clone - why in the world do I need two identical processes running?".
 
-It's actually a trick. When you call `fork` both processes continue from the same place in code. But the parent process gets pid (process id) of a child and the child gets `0`.
+When you call `fork` both processes continue from the same place in code. The parent process gets pid (process id) of a child and the child gets `0`.
 
 ![fork-debug.svg](assets/fork-debug.svg)
 
-So when you fork, one process ends in branch of `if` and another is `else`. I guess you can see how we can use it to do parallel work. 
+So when you fork, one process ends in one branch and another in `else`. I guess you can see how it can be used to do parallel work.
 
-But wait for it there is more weirdness incoming - `exec`.
-
+Wait for it. There is more weirdness incoming - `exec`.
 ### Exec
-
-Okay I warned you my friend. You can replace a current running process with another program. But why? This is a way to spin up another program! You fork it, the child branch replaces program and from there you are running a different process.
+I warned you my friend. You can replace a current running process with another program. But why? This is a way to spin up another program! You fork it, the child branch replaces program and from there you are running a different process.
 
 ![fork-exec.svg](assets/fork-exec.svg)
 
@@ -143,11 +142,11 @@ This is something that will keep you sane while debugging your code.
 If you professionally programmed C, I feel that you might hate me for this. For anyone who is going to write C - don't do this at home.
 
 I had few excuses to have this:
-1. C is verbose enough. Proper error handling will make the code flow incomprehensible for people used to exceptions. 
+1. C is verbose enough. Proper error handling will make the code flow incomprehensible for people used to exceptions.
 2. We don't write production ready code.
 3. I am missing exceptions.
 
-If your programming book told you avoid `goto` as a death sin - do not stop here. I'm not crazy. It's something that is OK in C. More on this: [Centralized exiting of functions](https://www.kernel.org/doc/html/latest/process/coding-style.html#centralized-exiting-of-functions) 
+If your programming book told you avoid `goto` as a death sin - do not stop here. I'm not crazy. It's something that is OK in C. More on this: [Centralized exiting of functions](https://www.kernel.org/doc/html/latest/process/coding-style.html#centralized-exiting-of-functions)
 
 ## Step 2. Spin a child process
 
@@ -197,7 +196,7 @@ From here your child process is on its own - they have their life: their own roo
 
 # Insight
 
-I think this is a core insight that Docker team had. There are many different applications, websites, http services, ntp servers, only God knows what else people are running on the computers. Now each of them has their own dependencies. Some are statically compiled, some expect curl dynamic library in the path, not any curl but specific version and maybe built with libssl. If you are a .NET or Windows programmer you probably recognize this - it's something called [DLL Hell](https://en.wikipedia.org/wiki/DLL_hell). Here is the insight: 
+I think this is a core insight that Docker team had. There are many different applications, websites, http services, ntp servers, only God knows what else people are running on the computers. Now each of them has their own dependencies. Some are statically compiled, some expect curl dynamic library in the path, not any curl but specific version and maybe built with libssl. If you are a .NET or Windows programmer you probably recognize this - it's something called [DLL Hell](https://en.wikipedia.org/wiki/DLL_hell). Here is the insight:
 
 > what if instead of carefully managing all the dependencies we simply copy a whole OS user space (all the utilities, binaries, etc.)?
 
@@ -218,14 +217,14 @@ curl "https://auth.docker.io/token?service=registry.docker.io&scope=repository:l
 You'll get something like this
 ```JSON
 {
-  "token":"eyJhb...",
-  "access_token":"eyJhb...",
-  "expires_in":300,
-  "issued_at":"2026-11-29T13:40:58.253326839Z"
+ "token":"eyJhb...",
+ "access_token":"eyJhb...",
+ "expires_in":300,
+ "issued_at":"2026-11-29T13:40:58.253326839Z"
 }
 ```
 
-If you did any development in the last 10 years - you know what to do. If you did not - treat the value in `token` field as your ticket to do things. It expires after some time. So come back and get a new one if you see 401 for no good reason. 
+If you did any development in the last 10 years - you know what to do. If you did not - treat the value in `token` field as your ticket to do things. It expires after some time. So come back and get a new one if you see 401 for no good reason.
 
 # Step 6. Manifests, manifest, image
 
@@ -239,29 +238,29 @@ curl -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.docker.distri
 
 ```json
 {
-  "manifests": [
-    {
-      "annotations": {
-        "com.docker.official-images.bashbrew.arch": "amd64",
-        "org.opencontainers.image.base.name": "scratch",
-        "org.opencontainers.image.created": "2026-09-08T23:04:09Z",
-        "org.opencontainers.image.revision": "066dbf90090ab2dbb905310fac2fa10ea39a7ba6",
-        "org.opencontainers.image.source": "https://github.com/docker-library/busybox.git",
-        "org.opencontainers.image.url": "https://hub.docker.com/_/busybox",
-        "org.opencontainers.image.version": "1.38.0-glibc"
-      },
-      "digest": "sha256:f97baa533a26513c453a362be331a43eb60214302f449c16571b23cea141dce4",
-      "mediaType": "application/vnd.oci.image.manifest.v1+json",
-      "platform": {
-        "architecture": "amd64",
-        "os": "linux"
-      },
-      "size": 610
-    },
-    ...
-  ],
-  "mediaType": "application/vnd.oci.image.index.v1+json",
-  "schemaVersion": 2
+ "manifests": [
+  {
+   "annotations": {
+    "com.docker.official-images.bashbrew.arch": "amd64",
+    "org.opencontainers.image.base.name": "scratch",
+    "org.opencontainers.image.created": "2026-09-08T23:04:09Z",
+    "org.opencontainers.image.revision": "066dbf90090ab2dbb905310fac2fa10ea39a7ba6",
+    "org.opencontainers.image.source": "https://github.com/docker-library/busybox.git",
+    "org.opencontainers.image.url": "https://hub.docker.com/_/busybox",
+    "org.opencontainers.image.version": "1.38.0-glibc"
+   },
+   "digest": "sha256:f97baa533a26513c453a362be331a43eb60214302f449c16571b23cea141dce4",
+   "mediaType": "application/vnd.oci.image.manifest.v1+json",
+   "platform": {
+    "architecture": "amd64",
+    "os": "linux"
+   },
+   "size": 610
+  },
+  ...
+ ],
+ "mediaType": "application/vnd.oci.image.index.v1+json",
+ "schemaVersion": 2
 }
 ```
 Hm, it's not a manifest. It's more of a manifest of manifests. Let's choose one of those array values and pay attention to `platform` and `digest`. Looks like there are a lot of different images, for multiple OSes and architectures. Let's pick one that works for us Linux+amd64. And try to fetch it from the same endpoint.
