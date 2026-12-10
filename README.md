@@ -1,60 +1,95 @@
 > DISCLAIMER: Men at work. The code is absolute mess, the article is full of typos and may contain incorrect information.
 
-# Build your own Docker
+# Docker under the hood
 
-Docker is almost 13 years old. It's no longer a hype tech. It became a boring tech you see daily.
+Docker is almost 14 years old. It's long past hype stage of the adoption cycle. It's just a one of many tools you reach daily.
 
-As someone coming from Microsoft tech stack it was always a bit of magic to me. It's not a virtual machine but at the same time it has all the attributes of one: isolated environment and networking.
 
-I used docker for almost a decade now. But almost never bothered popping up the hood and looking what's there. With CodeCrafters subscription though I had to. I could not stand a short challenge that would teach me basics.
+Every tutorial says it's not a virtual machine but at the same time it has all the attributes of one: isolated environment and networking.
 
-This article is my reflection on what docker is, and what it is not. If you're a Linux pro - you likely will not find anything new here. But if you're a Windows veteran or a Linux novice you'll find a couple of ideas useful.
+So what is it really? After 10 years if using Docker I finally decided to pop the hood and see what's there.
+Thanks to [CodeCrafters](https://codecrafters.io) it was a pretty easy to keep the course.
+
+This article is for people not familiar with Linux nuts and bolts.
+For Windows veterans like me, for programmers busy doing applications but interested in how their workhorses doing the job.
+If you are Linux pro - please help me improve this article and code.
+
+Also, Docker is no a single technology. It's a big product.
+So to be precise - we are building a small runtime to launch applications with isolated filesystem and processes namespace.
+Networking, "copy-on-write" file system, Docker Hub internals and many things are not covered for brevity.
+
+# AI usage
+
+If you decide to build your own Docker yourself I highly recommend using AI only as a search or a "mentor".
+You can simply copy [CLAUDE.md](CLAUDE.md) and make sure your AI do not give you shortcuts.
+In "mentor mode" AI can:
+- give you references to legendary StackOverflow questions and LWN articles
+- teach you how to use man pages
+- help you when you are stuck. For example, I got stuck with Ubuntu's default `kernel.apparmor_restrict_unprivileged_userns=1`.
+Without AI I'd need to go of course and travers a half of the Internet to understand what's going on. With AI I was able to solve it in 15 minutes.
+
+However, I don't recommend using AI to check if your program is correct or doing coding for you.
+The main point here is struggling with right things:
+- building code that touches OS calls
+- making bugs
+- stepping through a debugger hundreds of times
+- inspecting memory and variables 
 
 # A bit of history
 
-Docker is a byproduct of another business - dotCloud Inc. Folks who built it aimed at a different thing - something similar to Heroku. But they found demand in a containerization technology they built dotCloud upon. So they spun up a Docker Inc. and moved to Bay Area. 
+Docker is a byproduct of another business - dotCloud Inc. Folks who built it aimed at a different thing - something similar to Heroku.
+But they found demand in a containerization technology they built dotCloud upon. So they spun up a Docker Inc. and moved to Bay Area.
 
-# Is docker one of a kind?
-It is not. Docker is not one of its kind. Just take a look at https://en.wikipedia.org/wiki/OS-level_virtualization and sort by start of development. You'll find `chroot`, FreeBSD jail, LXC - those are just ones I heard about. But what made Docker unique and led it to become a de facto standard technology? It's community, and a simple idea of a Docker file a repeatable way of building an artifact and Docker Hub - a way to share your artifacts. Think about open-source software, it became a thing in 1980 but really took off with GitHub. Same thing with Docker - it was possible to isolate application before Docker, but docker made it easy and built a community around it.
+One thing to note - Docker is built on pillars that were already present in Linux kernel.
+Some of the of them - for decades.   
 
-# So is it a Virtual Machine?
-It is not. It's simply your process running on a Linux machine, packed with dependencies into something called an image.
+Also, Docker is not one of a kind. Just take a look at [OS-level virtualization
+ wiki](https://en.wikipedia.org/wiki/OS-level_virtualization) and sort by start of development.
+You'll find `chroot` (1982), FreeBSD jail (200), LXC (2008) - those are just ones I heard about.
 
-The process is isolated from the host OS and "thinks" it runs just as a usual process.
+But what made Docker unique and led it to become a de facto standard technology?
+In my humble opinion it's Dockerfile, Docker Hub, and community.
 
-# What we do here?
-To be precise - we are developing a toy runtime similar to Docker's runtime. By no means can it be a single thing to accomplish. But it's a core.
+1. Dockerfile is like a common protocol everyone can use and build images in a repeatable way.
+2. Docker Hub is a way to share those images just like a on Instagram (emm... like Binary Instagram).
+3. Strong community is something that no good technology can survive without. 
 
-# Step 1. Grab tools for your toolbelt
+Think about open-source software. It became a thing in the 1980s but really took off with GitHub.
+Same thing with Docker - it was possible to isolate applications before Docker, but Docker made it easy and built a community around it.
 
-Here I'll use `C` without `++`s. Why so? It's because we are going to touch Linux primitives. And the best way to do it is to do without any frameworks in the way. After all we don't want to learn another framework - we better understand the basics, then any framework you'll see will be an easy thing to crack.
+Let's grab our tools and start building our Docker. With ~~blackjack~~, and ... My applies I forgot to behave. Will not slip again.
 
-Of course `C` has some costs. Memory management is not free, there are "landmines" everywhere - write past an array and no one will tell you up until you spent 2 hours figuring out why something on the stack has a weird value. But do not let `C` scare you - it's not that bad. As for pointers - just accept the reality that you have access to any piece of memory as if it is an array. And pointer is simply an index of that array.
+# Step 1. Set up your toolbelt
 
-Couple of the things I'll use here to avoid doing something unnecessary - `libcurl` and `cJSON`. `libcurl` is an engine of `curl` - to talk to DockerHub servers via HTTP. And `cJSON` to parse that pesky `JSON`.
+Here I'll use C without `++`s. We are going to touch Linux primitives. And the best way to do it is to do without any frameworks in the way. After all we don't want to learn another framework - we better understand the basics, then any framework you'll see will be an easy thing to crack.
 
-Without further due, let's build it. One step at a time.
+Of course C has some costs. Memory management is not free, there are "landmines" everywhere - write past an array and no one will tell you up until you spent 2 hours figuring out why something on the stack has a weird value. But do not let C scare you - it's not that bad. As for pointers - just accept the reality that you have access to any piece of memory as if it is an array. And pointer is simply an index of that array. I promise you'll get over it.
+
+Couple of the things I'll use here - `libcurl` and `cJSON`. `libcurl` is an engine of `curl`. We'll use it to talk to DockerHub servers via HTTPS. And `cJSON` to parse that pesky `JSON`.
+I break my own rule of "no frameworks" on purpose. Maneuver to build HTTP client and JSON parser may cost us four weeks on C planet. And I like breaking the rules. Feels like I'm a little punk. 
+
+First let's learn something about UNIX-like systems. 
 
 ## Syscalls 
 
 If you spent your life on Windows, or only programmed under frameworks like Spring Boot, FastAPI or Laravel and never touched Linux we need to set the ground (BTW that's my description - so don't take it as an offense).
 
-Since we decided to speak to the OS directly we need to know the way. And the way to do it is called a syscall (a system call).
+Since we decided to speak to the OS directly we need to know the way. And the way to do it is called a syscall (a system call). In Windows there is Win32/64 calls - in UNIX they are syscalls. 
 
-Every time you open a file, socket or create a process you are using syscalls.
+Every time you open a file, socket or create a process under the hood you use syscalls.
 
-Examples of syscalls we'll perform here are `unshare`, `fork`, `chroot`, `chmod`. For you the developer it will simply look like a function call.
+Examples of syscalls we'll need here are `unshare`, `fork`, `chroot`, `chmod`, `open`. For you, the developer it will simply look like a function call.
 
 To learn more you can type:
 ```bash
 man 2 unshare
 ```
 
-There you'll see a reason for choosing `C` - all the examples are `C` examples. So you don't need to understand someone else's abstraction wrapping `unshare`, `open` and instead you're speaking the abstraction that the OS is providing to you. Kinda like a framework, but the lowest possible level for application developer (yeah yeah, I know you can write Assembly, but you'll still use syscall mechanism).
+There you'll see a reason for choosing C - all the examples are C examples. So you don't need to understand someone else's abstraction wrapping `unshare`, `open` and instead you're speaking the abstraction that the OS is providing you. Kinda like a framework, but the lowest possible level for application developer (yeah yeah, I know you can write Assembly, but you'll still use syscall mechanism).
 
-## Fork ⑂
+### Fork ⑂
 
-Yeah `fork`. The famous UNIX way for parallel work.
+The famous UNIX way for parallelism. Debated, frown upon, but still alive since 1962.
 
 If you are like me - chances are you never touched this relic and only did threads and asyncs.
 
@@ -64,35 +99,83 @@ It's actually a trick. When you call `fork` both processes continue from the sam
 
 ![fork-debug.svg](assets/fork-debug.svg)
 
-So when you fork, one process ends in branch of `if` and another is `else`. I guess you can see how we can use it to do parallel work. I know it's weird, but you'll get over it.
+So when you fork, one process ends in branch of `if` and another is `else`. I guess you can see how we can use it to do parallel work. 
 
-But wait for it there is more weirdness incoming - `exec`
+But wait for it there is more weirdness incoming - `exec`.
 
-## Exec
+### Exec
 
-Okay I warned you my friend. You can replace a current running process with another program. But why? This is a way to spin up another program! You fork it, the child branch replaces program and from there.
+Okay I warned you my friend. You can replace a current running process with another program. But why? This is a way to spin up another program! You fork it, the child branch replaces program and from there you are running a different process.
 
 ![fork-exec.svg](assets/fork-exec.svg)
 
-# waitpid
+### waitpid
 
 Wait, wait, wait! In the parent we have to wait for the child to complete. I mean we don't have to, but it's useful to wait for the child to complete in some cases. For example, you want to run a program like `tar`, wait until it completes and move on. That's exactly what wait does. And of course it comes with some costs. The child can be killed, get paused or crash. And we should gracefully handle all those cases.
 
-## More syscalls
+### More syscalls
 
-We'll use even more syscalls - `fopen`, `chroot`, `chdir`, `unshare`. But those are not that weird and we will cover them along the way.
+We'll use even more syscalls - `open`, `chroot`, `chdir`, `unshare`. But those are not that weird and we will cover them along the way.
+
+## Compiler, Debugger, IDE
+
+Wild guess - you are already a seasoned programmer and you have opinions and your own tools. Go ahead and use them.
+
+Here I used gcc, cmake and [JetBrains CLion](https://www.jetbrains.com/clion/) on Ubuntu (You'll not be able to build this code on MacOS - some syscalls are different)
+
+If you are a beginner, install Ubuntu, Install CLion, it's free for non-commercial use.
+
+One thing you might need to do at least temporary is
+
+```bash
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+This is something that will keep you sane while debugging your code.
 
 ## More tools
 
-libcurl and cJSON. Yeah, it's kinda like using a framework. But think about this - doing an HTTP call is not a trivial thing (see httpz code - it's a minimal http server), parsing JSON is not a cakewalk too. So let's use a couple of external tools here.
+[guard.h](app/guard.h)
+```c
+// Poor man's error handling. Starting to miss exceptions already...
+#define GUARD(cond) if(!(cond)) { goto cleanup; }
+```
 
-# Step 2. Spin a child process
+If you professionally programmed C, I feel that you might hate me for this. For anyone who is going to write C - don't do this at home.
+
+I had few excuses to have this:
+1. C is verbose enough. Proper error handling will make the code flow incomprehensible for people used to exceptions. 
+2. We don't write production ready code.
+3. I am missing exceptions.
+
+If your programming book told you avoid `goto` as a death sin - do not stop here. I'm not crazy. It's something that is OK in C. More on this: [Centralized exiting of functions](https://www.kernel.org/doc/html/latest/process/coding-style.html#centralized-exiting-of-functions) 
+
+## Step 2. Spin a child process
 
 Remember that docker is not a virtual machine?
 
-Let me drag that curtain for you. It's a simple process! And you can launch it using tools in our tool box.
+When you run something like:
+```bash
+docker run alpine:latest /bin/echo hey
+```
 
-TODO: illustration or code
+Docker spins up a process to run `/bin/echo` with argument `hey` and monitors that process.
+
+In our implementation this code is in [main.c](app/main.c)
+Fork and wait portion is in `wait_fork` function and `exec` portion is in `isolate`.
+
+For now it's a bit too much of details. But in pseudo code in looks like this:
+
+```c
+pid == fork()
+
+if (pid == 0) {
+    
+} else {
+    wait(pid)
+}
+```
+
+
 
 # Step 3. Container
 
@@ -209,7 +292,7 @@ Here we are. We have an archive that contains all of the dependencies. All we ne
 
 # Step 7. Talk to docker DockerHub from mydocker
 
-Here I started to regret choosing `C` but it turned out to be not that bad. Code is a bit verbose, but all the heavy lifting is done by `libcurl` and `cJSON`.
+Here I started to regret choosing C but it turned out to be not that bad. Code is a bit verbose, but all the heavy lifting is done by `libcurl` and `cJSON`.
 
 There are no hidden currents - it's straight replication of what we've done manually on a previous step.
 
