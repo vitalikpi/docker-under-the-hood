@@ -191,7 +191,7 @@ For now, it's a bit too much of details. But in pseudocode it looks like this:
 
 In Docker container looks like a separate OS. With its own filesystem. That's what `chroot` system call does. It's a system call that changes a root directory of a process to some other directory. It's useful for us because we can create a directory that will contain our process. And that's a container! In BSD it's called jail, but the goal is the same - isolate file system and make the process think that it has its own root directory. Of course the process should be inside of that directory.
 
-TODO: illustration
+![chroot-tree.svg](assets/chroot-tree.svg)
 
 # Step 4. Process and user isolation
 
@@ -216,6 +216,34 @@ Why is it even possible? Isn't the OS a whole? Turns out with Linux it's not - t
 At the same time Docker team wasn't a single team who came to this insight. What they did is one more step forward - removal of friction. Most of these syscalls were available well before Docker arrived. But you had to be a nerd to be able to use them. In addition to runtime they invented a way to declaratively say what it is that you want to run on (the userspace), be it alpine, ubuntu or anything else. Build your own images and push and pull them just like git commits.
 
 We effectively have a toy runtime to run applications, but we don't have the userspace to pull. Fortunately Docker Hub already exists and we can simply pull them. Let's do it!
+
+# Step 5. HTTP and JSON
+Before we start poking Docker Hub. We have to set the way to call it, read and parse the response.
+
+It's not an easy thing to do in C. You have nothing for free here. As agreed I'll use libcurl to call endpoints. All the HTTP specific code is located in [http.h](app/http.h).
+
+A common code using libcurl is pretty simple [original](https://curl.se/libcurl/c/CURLOPT_HTTPGET.html).
+```c++
+int main(void)
+{
+  CURL *curl = curl_easy_init();
+  if(curl) {
+    CURLcode result;
+    curl_easy_setopt(curl, CURLOPT_URL, "https://example.com");
+ 
+    /* use a GET to fetch this */
+    curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
+ 
+    /* Perform the request */
+    result = curl_easy_perform(curl);
+    curl_easy_cleanup(curl);
+  }
+}
+```
+
+Of course sometimes we need to receive a body of from of a response into memory or file, read the response code, etc.
+
+Each of those cases are covered in [http.h](app/http.h). If you're implementing it yourself - it's a lot of fun. This is literally first time I use linked list outside leetcode. See [curl_slist_append](https://curl.se/libcurl/c/curl_slist_append.htm)
 
 # Step 5. Authentication dance
 

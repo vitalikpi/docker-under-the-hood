@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 310" role="img">
+  <title>A process sees the host's whole file tree. After chroot("/tmp/mydocker.a1B2c3") everything outside that directory fades, the directory is relabelled "/", and "ls /" returns only bin, etc and lib. The same file is /bin/echo inside and /tmp/mydocker.a1B2c3/bin/echo on the host.</title>
+
+  <!-- ===== STYLES ===== -->
+  <style>
+    svg {
+      --muted: #6b7a93;
+      --ink: #1f2937;
+      --host: #2f6fed;
+      --proc: #13987f;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --muted: #8a98b3;
+        --ink: #e5e7eb;
+        --host: #4d86ff;
+        --proc: #1fb497;
+      }
+    }
+    text          { font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .code, .hint, .pill-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .code         { fill: var(--ink); font-size: 14px; }
+    .root         { fill: var(--proc); font-size: 14px; font-weight: 700; }
+    .hint         { font-size: 13px; font-weight: 700; }
+    .face         { font-size: 48px; }
+    .label        { fill: var(--muted); font-size: 14px; font-weight: 700; }
+    .caption      { fill: var(--muted); font-size: 18px; font-weight: 700; }
+    .wire         { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 6; }
+    .frame        { fill: none; stroke: var(--proc); stroke-width: 2; }
+    .mark         { fill: var(--proc); fill-opacity: .18; }
+    .pill-proc    { fill: var(--proc); }
+    .pill-host    { fill: var(--host); }
+    .pill-text    { fill: #fff; font-size: 13px; font-weight: 700; }
+  </style>
+
+  <!-- ===== HOST TREE: the part that disappears after chroot ===== -->
+  <g>
+    <animate attributeName="opacity" values="1;0.2" begin="chroot.begin + 0.4s" dur="0.6s"/>
+    <set attributeName="opacity" to="0.2" begin="chroot.begin + 1s" end="rest.end"/>
+
+    <text class="code" x="30" y="40">/</text>
+    <text class="code" x="30" y="62" xml:space="preserve">├── bin</text>
+    <text class="code" x="30" y="84" xml:space="preserve">├── etc</text>
+    <text class="code" x="30" y="106" xml:space="preserve">├── home</text>
+    <text class="code" x="30" y="128" xml:space="preserve">└── tmp</text>
+    <text class="code" x="30" y="150" xml:space="preserve">    └── </text>
+  </g>
+
+  <!-- ===== CONTAINER SUBTREE: what the process keeps ===== -->
+  <rect class="frame" x="93" y="134" width="141" height="114" rx="8" opacity="0">
+    <animate attributeName="opacity" values="0;1" begin="chroot.begin + 0.4s" dur="0.6s"/>
+    <set attributeName="opacity" to="1" begin="chroot.begin + 1s" end="rest.end"/>
+  </rect>
+
+  <!-- the same file, highlighted at the end -->
+  <rect class="mark" x="160" y="179" width="44" height="21" rx="3" opacity="0">
+    <set attributeName="opacity" to="1" begin="rest.begin" end="rest.end"/>
+  </rect>
+
+  <text class="code" x="97" y="150">mydocker.a1B2c3
+    <animate attributeName="opacity" values="1;0" begin="newroot.begin" dur="0.5s"/>
+    <set attributeName="opacity" to="0" begin="newroot.begin + 0.5s" end="rest.end"/>
+  </text>
+  <text class="root" x="97" y="150" opacity="0">/
+    <animate attributeName="opacity" values="0;1" begin="newroot.begin + 0.5s" dur="0.5s"/>
+    <set attributeName="opacity" to="1" begin="newroot.begin + 1s" end="rest.end"/>
+  </text>
+  <text class="code" x="97" y="172" xml:space="preserve">├── bin</text>
+  <text class="code" x="97" y="194" xml:space="preserve">│   └── echo</text>
+  <text class="code" x="97" y="216" xml:space="preserve">├── etc</text>
+  <text class="code" x="97" y="238" xml:space="preserve">└── lib</text>
+
+  <!-- ===== THE PROCESS and what it thinks "/" is ===== -->
+  <line class="wire" x1="445" y1="85" x2="42" y2="36">
+    <set attributeName="x2" to="112" begin="newroot.begin + 0.5s" end="rest.end"/>
+    <set attributeName="y2" to="145" begin="newroot.begin + 0.5s" end="rest.end"/>
+  </line>
+  <text class="face" x="480" y="100" text-anchor="middle">📦</text>
+  <text class="label" x="480" y="125" text-anchor="middle">process</text>
+
+  <!-- the chroot call -->
+  <g opacity="0">
+    <set attributeName="opacity" to="1" begin="chroot.begin" end="chroot.end"/>
+    <rect class="pill-proc" x="345" y="148" width="250" height="28" rx="14"/>
+    <text class="pill-text" x="470" y="167" text-anchor="middle">chroot("/tmp/mydocker.a1B2c3")</text>
+  </g>
+
+  <!-- ls / goes to the (new) root… -->
+  <g opacity="0">
+    <set attributeName="opacity" to="1" begin="ask.begin" end="ask.end"/>
+    <rect class="pill-proc" x="-30" y="-14" width="60" height="28" rx="14"/>
+    <text class="pill-text" x="0" y="5" text-anchor="middle">ls /</text>
+    <animateMotion id="ask" path="M 430 115 L 180 150" begin="ls.begin" dur="1.2s"
+                   calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.4 0 0.2 1"/>
+  </g>
+  <!-- …and only the container's entries come back -->
+  <g opacity="0">
+    <set attributeName="opacity" to="1" begin="answer.begin" end="ls.end"/>
+    <rect class="pill-host" x="-55" y="-14" width="110" height="28" rx="14"/>
+    <text class="pill-text" x="0" y="5" text-anchor="middle">bin etc lib</text>
+    <animateMotion id="answer" path="M 180 150 L 430 150" begin="ask.end + 0.2s" dur="1.2s" fill="freeze"
+                   calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.4 0 0.2 1"/>
+  </g>
+
+  <!-- one file, two names -->
+  <g opacity="0">
+    <set attributeName="opacity" to="1" begin="rest.begin" end="rest.end"/>
+    <text class="hint" x="320" y="205" fill="var(--proc)" xml:space="preserve">inside: /bin/echo</text>
+    <text class="hint" x="320" y="228" fill="var(--host)" xml:space="preserve">host:   /tmp/mydocker.a1B2c3/bin/echo</text>
+  </g>
+
+  <!-- ===== CAPTIONS — each one also acts as the timer for its step ===== -->
+  <text class="caption" x="320" y="292" text-anchor="middle" opacity="0">1. A process sees the host's whole /
+    <set attributeName="opacity" to="1" begin="look.begin" end="look.end"/>
+    <animate id="look" attributeName="opacity" from="1" to="1" begin="0.5s; rest.end" dur="2s"/>
+  </text>
+  <text class="caption" x="320" y="292" text-anchor="middle" opacity="0">2. It calls chroot() on a directory
+    <set attributeName="opacity" to="1" begin="chroot.begin" end="chroot.end"/>
+    <animate id="chroot" attributeName="opacity" from="1" to="1" begin="look.end" dur="2s"/>
+  </text>
+  <text class="caption" x="320" y="292" text-anchor="middle" opacity="0">3. From inside, that directory is now /
+    <set attributeName="opacity" to="1" begin="newroot.begin" end="newroot.end"/>
+    <animate id="newroot" attributeName="opacity" from="1" to="1" begin="chroot.end" dur="2s"/>
+  </text>
+  <text class="caption" x="320" y="292" text-anchor="middle" opacity="0">4. ls / finds only the container
+    <set attributeName="opacity" to="1" begin="ls.begin" end="ls.end"/>
+    <animate id="ls" attributeName="opacity" from="1" to="1" begin="newroot.end" dur="3s"/>
+  </text>
+  <text class="caption" x="320" y="292" text-anchor="middle" opacity="0">5. Same file, two names
+    <set attributeName="opacity" to="1" begin="rest.begin" end="rest.end"/>
+    <!-- Final hold; the loop restarts when it ends -->
+    <animate id="rest" attributeName="opacity" from="1" to="1" begin="ls.end" dur="3.5s"/>
+  </text>
+</svg>
