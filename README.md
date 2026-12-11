@@ -2,74 +2,84 @@
 
 # Docker under the hood
 
-Docker is almost 14 years old. It's long past hype stage of the adoption cycle. It's just a one of many tools you reach daily.
+Docker is almost 14 years old. Well past hype stage of the adoption cycle. It became just one of many tools I reach daily.
 
+Yet I still have a question. Is it a virtual machine? If it's not - how can it have all the attributes of one: isolated filesystem, processes and networking?
 
-Every tutorial says it's not a virtual machine but at the same time it has all the attributes of one: isolated environment and networking.
-
-So what is it really? After 10 years of using Docker I finally decided to pop the hood and see what's there.
-Thanks to [CodeCrafters](https://codecrafters.io) it was a pretty easy to keep the course.
+After 10 years of using Docker I finally decided to pop the hood and see what's there. Join me on this small adventure as a reader or do it yourself on [CodeCrafters](https://codecrafters.io).
 
 This article is for people not familiar with Linux nuts and bolts.
 For Windows veterans like me, for programmers busy doing applications but interested in how their workhorses doing the job.
 If you are Linux pro - please help me improve this article and accompanying code.
 
 Also, Docker is not a single technology. It's a big product.
-So to be precise - we are building a small runtime to launch applications with isolated filesystem and processes namespace.
+So to be precise - here I am building a small runtime to launch applications with isolated filesystem and processes namespace.
 Networking, "copy-on-write" file system, Docker Hub internals and many other things are not covered for brevity.
 
 # AI usage
 My rule here is: embrace struggle where it improves me, skip it where I risk doing something unnecessary.
 
-If you decide to build your own Docker yourself I highly recommend using AI only as a search or a "mentor".
+I highly recommend using AI only as a search engine or a "mentor".
 You can simply copy [CLAUDE.md](CLAUDE.md) and make sure your AI do not give you shortcuts.
 In "mentor mode" AI can:
-- give you references to legendary StackOverflow questions and LWN articles
-- explain unclear parts of man pages
+- give you references to legendary StackOverflow questions and LWN articles;
+- explain unclear parts of man pages;
 - help you when you are stuck. For example, I got stuck with Ubuntu's default `kernel.apparmor_restrict_unprivileged_userns=1`.
   Without AI I'd need to go of course and traverse half of the Internet to understand what's going on. With AI I was able to solve it in 15 minutes.
 
-However, I don't recommend using AI to check if your program is correct or doing coding for you.
-The main point here is struggling with right things:
-- building code that touches OS calls
-- making bugs
-- stepping through a debugger hundreds of times
-- inspecting memory and variables
+I don't recommend using AI to check program correctness or coding for you.
+The main objective here is struggling with right things:
+- building code that touches OS;
+- making bugs;
+- stepping through a debugger hundreds of times;
+- inspecting memory and variables.
 
 # A bit of history
 
 Docker is a byproduct of another business - dotCloud Inc. Folks who built it aimed at a different thing - something similar to Heroku.
-But they found demand in a containerization technology they built dotCloud upon. Thats when Docker Inc.was incorporated and team moved to Bay Area.
+But they found a demand in a containerization technology they built dotCloud upon. That's when Docker Inc. was incorporated and team moved to Bay Area.
 
 One thing to note - Docker is built on pillars that were already present in Linux kernel.
-Some of the of them - for decades.
-
-Also, Docker is not one of a kind. Just take a look at [OS-level virtualization
-wiki](https://en.wikipedia.org/wiki/OS-level_virtualization) and sort by start of development.
-You'll find `chroot` (1982), FreeBSD jail (200), LXC (2008) - those are just ones I heard about.
+Some of them - for decades. So Docker wasn't some unique [OS-level virtualization
+wiki](https://en.wikipedia.org/wiki/OS-level_virtualization) technology. There were `chroot` (1982), FreeBSD jail (2000), LXC (2008) well before Docker.
 
 But what made Docker unique and led it to become a de facto standard technology?
 In my humble opinion it's Dockerfile, Docker Hub, and community.
 
-1. Dockerfile is like a common protocol everyone can use and build images in a repeatable way.
-2. Docker Hub is a way to share those images just like a on Instagram (emm... like Binary Instagram).
-3. Strong community is something that no good technology can survive without.
+Dockerfile is like a common protocol, a recipe. So everyone can use it and build images in a repeatable way.
 
-Think about open-source software. It became a thing in the 1980s but really took off with GitHub.
+Docker Hub is a way to share those images just like a on Instagram (emm... like a Binary Instagram). Think about open-source software. It became a thing in the 1980s but really took off with GitHub.
 Same thing with Docker - it was possible to isolate applications before Docker, but Docker made it easy and built a community around it.
 
-Let's grab our tools and start building our Docker. With ~~blackjack~~, and ... My apologies. I forgot to behave. Will not slip again.
+Let's grab a few tools and start building our Docker. With ~~blackjack~~, and ... My apologies. I forgot to behave. Will not slip again.
 
 # Step 1. Set up your tool belt
 
-Here I'll use C without `++`s. We are going to touch Linux primitives. And the best way to do it is without any frameworks in the way. After all we don't want to learn another framework - we better understand the basics, then any framework you'll see will be an easy thing to crack.
+## Language
 
-Of course C has some costs. Memory management is not free, there are "landmines" everywhere - write past an array and no one will tell you up until you spent 2 hours figuring out why something on the stack has a weird value. But do not let C scare you - it's not that bad. As for pointers - just accept the reality that you have access to any piece of memory as if it is an array. And pointer is simply an index of that array. I promise you'll get over it.
+Here I chose to use C. Without `++`s. We are going to touch Linux primitives. And I believe the best way to do it is without any frameworks in the way. After all I did not want to learn another framework. I'd better understand the foundation.
 
-Couple of the things I'll use here - `libcurl` and `cJSON`. `libcurl` is an engine of `curl`. We'll use it to talk to DockerHub servers via HTTPS. And `cJSON` to parse that pesky `JSON`.
-I break my own rule of "no frameworks" on purpose. Maneuver to build HTTP client and JSON parser may cost us four weeks on C planet. And I like breaking the rules. Feels like I'm a little punk.
+Of course C has costs. Manual memory management is a pain. There are "landmines" everywhere - write past an array and no one will tell you. But do not let C scare you - it's not that bad. As for pointers - it's simple. You have access to any piece of memory as if it is an array. And pointer is simply an index of that array. I promise you'll get over it.
 
-First let's learn something about UNIX-like systems.
+Couple of the things I'll use here - `libcurl` and `cJSON`. `libcurl` is an engine of `curl`. It's used to talk to DockerHub servers via HTTPS. And `cJSON` to parse that pesky `JSON`.
+I break my own rule of "no frameworks" on purpose. Maneuver to build HTTP client and JSON parser may cost you four weeks on C planet. And I like breaking the rules. Feels like I'm a little punk.
+
+## OS, Compiler, Debugger, IDE
+
+Wild guess - you are already a seasoned programmer, and you have opinions and your own tools. Go ahead and use them.
+
+Here I used gcc, cmake and [JetBrains CLion](https://www.jetbrains.com/clion/) on Ubuntu (You'll not be able to build this code on MacOS - some syscalls are different)
+
+![clion.png](assets/clion.png)
+
+If you are a beginner, install Ubuntu and CLion. Both are free (CLion is free for non-commercial use).
+
+One thing you might need to do is:
+
+```bash
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+This is something that will keep you sane while debugging your code.
 
 ## Syscalls
 
@@ -116,24 +126,7 @@ Wait, wait, wait! In the parent we have to wait for the child to complete. I mea
 
 We'll use even more syscalls - `open`, `chroot`, `chdir`, `unshare`. But those are not that weird and we will cover them along the way.
 
-## Compiler, Debugger, IDE
-
-Wild guess - you are already a seasoned programmer and you have opinions and your own tools. Go ahead and use them.
-
-Here I used gcc, cmake and [JetBrains CLion](https://www.jetbrains.com/clion/) on Ubuntu (You'll not be able to build this code on MacOS - some syscalls are different)
-
-![clion.png](assets/clion.png)
-
-If you are a beginner, install Ubuntu and CLion. Both are free (clion is for non-commercial use).
-
-One thing you might need to do is:
-
-```bash
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-```
-This is something that will keep you sane while debugging your code.
-
-## More tools
+## Home-made tools
 
 [guard.h](app/guard.h)
 ```c
@@ -189,13 +182,15 @@ For now, it's a bit too much of details. But in pseudocode it looks like this:
 
 # Step 3. Container
 
-In Docker container looks like a separate OS. With its own filesystem. That's what `chroot` system call does. It's a system call that changes a root directory of a process to some other directory. It's useful for us because we can create a directory that will contain our process. And that's a container! In BSD it's called jail, but the goal is the same - isolate file system and make the process think that it has its own root directory. Of course the process should be inside of that directory.
+In Docker, container feels like a separate OS. With its own filesystem. That's what `chroot` system call does. It's a system call that changes a root directory of a process to some other directory. We can create a directory that will contain our process. And that's a container! In BSD it's called jail, but the goal is same - isolate file system and make the process think that it has its own root directory. Of course the executable should be inside of that directory.
 
 ![chroot-tree.svg](assets/chroot-tree.svg)
 
 # Step 4. Process and user isolation
 
-Now our process runs in its own container directory if it runs `ps` it will get a list of processes of the host. It will be able to send signals to those processes and be a guest with too many privileges. Let's make that guest obey our rules. And our rules are simple - you don't touch the surroundings and play inside your container.
+Now child process runs in its own container directory. If you run `ps` from inside you will get a list of processes of the host.
+THe child will be able to send signals to host processes and be a guest with too many privileges.
+Let's make that guest obey our rules. And our rules are simple - you don't touch the surroundings and play inside your ~~sandbox~~ container.
 
 Also, wouldn't it be cool if our process thinks it's running under superuser?
 
@@ -203,11 +198,11 @@ Both of these can be achieved with the `unshare(CLONE_NEWUSER | CLONE_NEWPID)` s
 
 As you can see - by doing it you are saying goodbye to the user who started parent process. And asking OS to give you a new process space. Think about a teenager leaving for a big life. `unshare` is parent kissing goodbye, and `chdir+chroot` is a teenager actually hauling boxes out on their own.
 
-From here your child process is on its own - they have their life: their own root directory (empty for now), their process space - whatever they start it will belong to them. But does it all come together into something like Docker? We can clone our process and replace it with some other code, duh!
+From here your child process is on its own - they have their life: their own root directory (empty for now), their process space - whatever they start it will belong to them. But how does it all come together into something like Docker? We can clone our process and replace it with some other code, duh!
 
-# Make a coffee brake for an insight
+# Coffee brake for an insight
 
-I think this is a core insight that Docker team had. There are many different applications, websites, http services, ntp servers, only God knows what else people are running on the computers. Now each of them has their own dependencies. Some are statically compiled, some expect curl dynamic library in the path, not any curl but specific version and maybe built with libssl. If you are a .NET or Windows programmer you probably recognize this - it's something called [DLL Hell](https://en.wikipedia.org/wiki/DLL_hell). Here is the insight:
+I think this is a core insight that Docker team had. There are many different applications, websites, http services, only God knows what else people are running on the computers. Now each of them has their own dependencies. Some are statically compiled, some expect curl dynamic library in the path, not any curl but specific version and maybe built with openssl. If you are a .NET or Windows programmer you probably recognize this - it's something called [DLL Hell](https://en.wikipedia.org/wiki/DLL_hell). Here is the insight:
 
 > what if instead of carefully managing all the dependencies we simply copy a whole OS user space (all the utilities, binaries, etc.)?
 
