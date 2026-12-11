@@ -9,11 +9,11 @@ Yet I still have a question. Is it a virtual machine? If it's not, how can it ha
 After 10 years of using Docker, I finally decided to pop the hood and see what's there. Join me on this small adventure as a reader or do it yourself on [CodeCrafters](https://codecrafters.io).
 
 This article is for people not familiar with Linux nuts and bolts.
-For Windows veterans like me, for programmers busy doing applications but interested in how their workhorses doing the job.
+For Windows veterans like me, for programmers busy doing applications but interested in how their workhorses are doing the job.
 If you are a Linux pro, please help me improve this article and accompanying code.
 
 Also, Docker is not a single technology. It's a big product.
-So to be precise - here I am building a small runtime to launch applications with an isolated filesystem and processes namespace.
+So to be precise - here I am building a small runtime to launch applications with an isolated filesystem and process namespace.
 Networking, "copy-on-write" file system, Docker Hub internals, and many other things are not covered for brevity.
 
 # AI usage
@@ -37,7 +37,7 @@ The main objective here is struggling with the right things:
 # A bit of history
 
 Docker is a byproduct of another business - dotCloud Inc. Folks who built it aimed at a different thing - something similar to Heroku.
-But they found a demand in a containerization technology they built dotCloud upon. That's when Docker Inc. was incorporated, and the team moved to the Bay Area.
+But they found a demand for a containerization technology they built dotCloud upon. That's when Docker Inc. was incorporated, and the team moved to the Bay Area.
 
 One thing to note: Docker is built on pillars that were already present in the Linux kernel.
 Some of them - for decades. So Docker wasn't some unique [OS-level virtualization
@@ -48,7 +48,7 @@ In my humble opinion, it's the Dockerfile, Docker Hub, and community.
 
 Dockerfile is like a common protocol, a recipe. So everyone can use it and build images in a repeatable way.
 
-Docker Hub is a way to share those images just like on Instagram (emm... like a Binary Instagram). Think about open-source software. It became a thing in the 1980s but really took off with GitHub.
+Docker Hub is a way to share those images, just like on Instagram (emm... like a Binary Instagram). Think about open-source software. It became a thing in the 1980s but really took off with GitHub.
 Same thing with Docker - it was possible to isolate applications before Docker, but Docker made it easy and built a community around it.
 
 Let's grab a few tools and start building our Docker. With ~~blackjack~~, and ... My apologies. I forgot to behave. Will not slip again.
@@ -83,11 +83,11 @@ This is something that will keep you sane while debugging your code.
 
 ## Syscalls
 
-If you spent your life on Windows, or only programmed under frameworks like Spring Boot, FastAPI or Laravel and never touched Linux, we need to set the ground (BTW that's my description - so don't take it as an offense).
+If you spent your life on Windows, or only programmed under frameworks like Spring Boot, FastAPI, or Laravel and never touched Linux, we need to set the ground (BTW, that's my description - so don't take it as an offense).
 
 Since we decided to speak to the OS directly, we need to know the way. And the way to do it is called a syscall (a system call). In Windows there are Win32/64 calls - in UNIX they are syscalls.
 
-Every time you open a file, socket or create a process under the hood you use syscalls.
+Every time you open a file or socket or create a process, under the hood you use syscalls.
 
 Examples of syscalls we'll need here are `unshare`, `fork`, `chroot`, `chmod`, `open`. For you, it will look like a function call.
 
@@ -104,9 +104,9 @@ The famous UNIX way for parallelism. Debated, frowned upon, but still alive.
 
 If you are like me - chances are you never touched this relic and only did threads, asyncs and spawn.
 
-So how is fork different? - In short, it's a clone of the caller process. I feel your question here: "if it's a clone, why in the world do I need two identical processes running?".
+So how is fork different? - In short, it's a clone of the caller process. I feel your question here: "If it's a clone, why in the world do I need two identical processes running?"
 
-When you call `fork` both processes continue from the same place in code. The parent process gets the pid (process ID) of a child, and the child gets `0`.
+When you call `fork`, both processes continue from the same place in code. The parent process gets the pid (process ID) of a child, and the child gets `0`.
 
 ![fork-debug.svg](assets/fork-debug.svg)
 
@@ -153,7 +153,7 @@ cleanup:
 ```
 Those `GUARD`s are "poor man's error handling".
 
-If you professionally programmed C, I feel that you might hate me for this. For anyone who is going to write C - don't do this at work.
+If you professionally programmed in C, I feel that you might hate me for this. For anyone who is going to write C - don't do this at work.
 
 I have a few excuses:
 1. C is verbose. Proper error handling will discourage reading the code - it will be too verbose.
@@ -174,7 +174,7 @@ docker run alpine:latest /bin/echo hey
 Docker spins up a process to run `/bin/echo` with an argument `hey` and monitors that process.
 
 In my implementation, the code is in [main.c](app/main.c)
-Fork and wait portion is in `wait_fork` function, and `exec` portion is in `isolate`.
+The fork and wait portion is in the `wait_fork` function, and the `exec` portion is in `isolate`.
 
 For now, it's a bit too many details. But in pseudocode it looks like this:
 
@@ -182,13 +182,13 @@ For now, it's a bit too many details. But in pseudocode it looks like this:
 
 # Step 3. Container
 
-In Docker, a container feels like a separate OS. With its own filesystem. That's what `chroot` system call does. It's a system call that changes a process's root directory to some other directory. We can create a directory that will contain our process. And that's a container! In BSD it's called jail, but the goal is the same - isolate the file system and make the process think that it has its own root directory. Of course, the executable should be inside of that directory.
+In Docker, a container feels like a separate OS. With its own filesystem. That's what the `chroot` system call does. It's a system call that changes a process's root directory to some other directory. We can create a directory that will contain our process. And that's a container! In BSD it's called jail, but the goal is the same - isolate the file system and make the process think that it has its own root directory. Of course, the executable should be inside of that directory.
 
 ![chroot-tree.svg](assets/chroot-tree.svg)
 
 # Step 4. Process and user isolation
 
-Now the child process runs in its own container directory. If you run `ps` from inside, you will get a list of processes of the host.
+Now the child process runs in its own container directory. If you run `ps` from inside, you will get a list of processes on the host.
 The child will be able to send signals to host processes and be a guest with too many privileges.
 Let's make that guest obey our rules. And our rules are simple - you don't touch the surroundings and play inside your ~~sandbox~~ container.
 
@@ -198,17 +198,17 @@ Both of these can be achieved with the `unshare(CLONE_NEWUSER | CLONE_NEWPID)` s
 
 As you can see, by doing it you are saying goodbye to the user who started the parent process. And asking the OS to give you a new process space. Think about a teenager leaving for a big life. `unshare` is the parent kissing goodbye, and `chdir+chroot` is a teenager actually hauling boxes out on their own.
 
-From here your child process is on its own - they have their life: their own root directory (empty for now), their process space - whatever they start it will belong to them. But how does it all come together into something like Docker? We can clone our process and replace it with some other code, duh!
+From here your child process is on its own - they have their life: their own root directory (empty for now), their process space - whatever they start will belong to them. But how does it all come together into something like Docker? We can clone our process and replace it with some other code, duh!
 
 # Coffee break for an insight
 
-I think this is a core insight that Docker team had. There are many different applications, websites, HTTP services. Only God knows what else people are running on the computers. Now each of them has their own dependencies. Some are statically compiled. Some expect the libcurl dynamic library in the path, not any curl but a specific version and maybe built with OpenSSL. If you are a .NET or Windows programmer, you probably recognize this - it's something called [DLL Hell](https://en.wikipedia.org/wiki/DLL_hell). Here is the insight:
+I think this is a core insight that the Docker team had. There are many different applications, websites, HTTP services. Only God knows what else people are running on the computers. Now each of them has their own dependencies. Some are statically compiled. Some expect the libcurl dynamic library in the path, not any curl but a specific version and maybe built with OpenSSL. If you are a .NET or Windows programmer, you probably recognize this - it's something called [DLL Hell](https://en.wikipedia.org/wiki/DLL_hell). Here is the insight:
 
 > What if instead of carefully managing all the dependencies we simply copy a whole OS user space (all the utilities, binaries, etc.)?
 
-Why is it even possible? Isn't the OS a whole? Turns out with Linux it's not - there is a kernel, Linus' promise not to break userspace, and a userspace. Ubuntu has its own user space, Arch - its own, etc. So you can have one kernel but multiple different userspaces. Which means - one physical computer, with Linux but with multiple applications running under different user spaces and with different dependencies. All isolated of each other, thinking they are single tenants. No need to manage Virtual Machines. There is no VM overhead. Isn't it beautiful?
+Why is it even possible? Isn't the OS a whole? Turns out with Linux it's not - there is a kernel, Linus' promise not to break userspace, and a userspace. Ubuntu has its own user space, Arch - its own, etc. So you can have one kernel but multiple different userspaces. Which means - one physical computer, with Linux but with multiple applications running under different user spaces and with different dependencies. All isolated from each other, thinking they are single tenants. No need to manage Virtual Machines. There is no VM overhead. Isn't it beautiful?
 
-At the same time, the Docker team wasn't a single team that came to this insight. What they did is one more step forward - removal of friction. Most of these syscalls were available well before Docker arrived. But you had to be a nerd to be able to use them. In addition to the runtime, they invented a way to declaratively say what it is that you want to run on (the userspace), be it alpine, Ubuntu, or anything else. Build your own images and push and pull them just like git commits.
+At the same time, the Docker team wasn't a single team that came to this insight. What they did was one more step forward - removal of friction. Most of these syscalls were available well before Docker arrived. But you had to be a nerd to be able to use them. In addition to the runtime, they invented a way to declaratively say what it is that you want to run on (the userspace), be it Alpine, Ubuntu, or anything else. Build your own images and push and pull them just like git commits.
 
 We effectively have a toy runtime to run applications, but we don't have the userspace to pull. Fortunately, Docker Hub already exists, and we can simply pull them. Let's do it!
 
@@ -236,20 +236,20 @@ int main(void)
 }
 ```
 
-Of course sometimes we need to receive a body from a response into memory or file, read the response code, etc.
+Of course, sometimes we need to receive a body from a response into memory or a file, read the response code, etc.
 
-Each of those cases are covered in [http.h](app/http.h). If you're implementing it yourself - it's a lot of fun. This is literally first time I used linked list outside Leetcode. See [curl_slist_append](https://curl.se/libcurl/c/curl_slist_append.htm).
+Each of those cases is covered in [http.h](app/http.h). If you're implementing it yourself, it's a lot of fun. This is literally the first time I've used a linked list outside LeetCode. See [curl_slist_append](https://curl.se/libcurl/c/curl_slist_append.htm).
 As for cJSON - you'll pick it up along the way.
 
 # Step 6. Authentication dance
 
-DockerHub allows anonymous access, but you still have to grab that bearer token. Let's do it really quick:
+DockerHub allows anonymous access, but you still have to grab that bearer token. Let's do it really quickly:
 
 ```bash
 curl "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/busybox:pull"
 ```
 
-You'll get something like this
+You'll get something like this.
 ```JSON
 {
  "token":"eyJhb...",
@@ -259,7 +259,7 @@ You'll get something like this
 }
 ```
 
-If you did any web development in the last 15 years - you know what to do. If you do not know - treat the value in `token` field as your ticket to do things. It expires after some time. So come back and get a new one if you see 401 for no good reason.
+If you did any web development in the last 15 years, you know what to do. If you do not know, treat the value in the `token` field as your ticket to do things. It expires after some time. So come back and get a new one if you see 401 for no good reason.
 
 # Step 7. Manifests, manifest, image
 
@@ -298,7 +298,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.docker.distri
  "schemaVersion": 2
 }
 ```
-Hm, it's not a manifest. It's more of a manifest of manifests. Let's choose one of those array values and pay attention to `platform` and `digest`. Looks like there are a lot of different images, for multiple OSes and architectures. Let's pick one that works for us Linux+amd64. And try to fetch it from the same endpoint.
+Hm, it's not a manifest. It's more of a manifest of manifests. Let's choose one of those array values and pay attention to `platform` and `digest`. Looks like there are a lot of different images for multiple OSes and architectures. Let's pick one that works for us: Linux+amd64. And try to fetch it from the same endpoint.
 
 ```bash
 curl -L -H "Authorization: Bearer $TOKEN"  "https://registry.hub.docker.com/v2/library/busybox/blobs/$DIGEST"
@@ -310,7 +310,7 @@ This time there is something interesting - `layers`. It's only one of them. Let'
 
 ```
 
-As you may see - it's a simple tar archive. Unpack it and you'll see something that looks like a userspace of a Linux distro:
+As you may see, it's a simple tar archive. Unpack it, and you'll see something that looks like a userspace of a Linux distro:
 
 ```bash
 cat blob.tar | tar -xz -C "root"
@@ -320,22 +320,22 @@ ls -la
 
 TODO: show how it looks
 
-If you ever touched a unix-like system you can easily recognize it - it's a set of user tools and utilities.
+If you've ever touched a Unix-like system, you can easily recognize it - it's a set of user tools and utilities.
 
-Here we are. We have an archive that contains all of the dependencies. All we need now is put it into our new container root, copy our program, fork and exec.
+Here we are. We have an archive that contains all of the dependencies. All we need now is to put it into our new container root, copy our program, fork and exec.
 
 # Step 8. Talk to DockerHub from mydocker
 
-Here I started to regret choosing C but it turned out to be not that bad. Code is a bit verbose, but all the heavy lifting is done by `libcurl` and `cJSON`.
+Here I started to regret choosing C, but it turned out to be not that bad. Code is a bit verbose, but all the heavy lifting is done by `libcurl` and `cJSON`.
 
-There are no hidden currents - it's straight replication of what we've done manually on a previous step.
+There are no hidden currents - it's a straight replication of what we've done manually in a previous step.
 
 If you are really curious:
-1. [http.h](app/http.h) - has basic abstraction to get the response in memory or in file
+1. [http.h](app/http.h) - has basic abstraction to get the response in memory or in a file
 2. [hub.h](app/hub.h) - has all the DockerHub-specific parsing
 3. [main.c](app/main.c) - shelling out to unpack tar
 
-One thing worth attention is "shelling out". I use the same `fork+exec` mechanism to use external application `tar` to unpack layer. Isn't it cool?
+One thing worth attention is "shelling out". I use the same `fork+exec` mechanism to use the external application `tar` to unpack the layer. Isn't it cool?
 
 # Step 9. Putting everything together
 
