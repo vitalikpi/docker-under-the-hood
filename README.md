@@ -1,38 +1,32 @@
 > DISCLAIMER: Men at work. The code is an absolute mess. The article is full of typos and may contain incorrect information.
 
-# Docker under the hood
+Docker. A boring tech in 2026. It's not a Virtual Machine.
+Yet it's so tempting to think it is: isolated OS, filesystem and networking.
+However, the closet analogy is a process. And indeed, docker simply starts a process under the hood.
 
-Docker is almost 14 years old. Well past the hype stage of the adoption cycle. It became one of the many tools I use daily.
+This article accompanying code I wrote to complete [CodeCrafters](https://codecrafters.io) challenge.
 
-Yet I still have a question. Is it a virtual machine? If it's not, how can it have all the attributes of one: isolated filesystem, processes, and networking?
+# Toolset
+* Linux (I chose Ubuntu for no good reasons)
+* C for simplicity 
+* [libcurl](https://curl.se/libcurl) and [cJSON](https://github.com/DaveGamble/cJSON)
+* [JetBrains CLion](https://www.jetbrains.com/clion/) because I'm spoiled by good IDEs
+ 
+![clion.png](assets/clion.png)
 
-After 10 years of using Docker, I finally decided to pop the hood and see what's there. Join me on this small adventure as a reader or do it yourself on [CodeCrafters](https://codecrafters.io).
+NOTE: I had to flip this flag to avoid troubles with apparmor
+```bash
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
 
-This article is for people not familiar with Linux nuts and bolts.
-For Windows veterans like me, for programmers busy doing applications but interested in how their workhorses are doing the job.
-If you are a Linux pro, please help me improve this article and accompanying code.
+# Pillars
+Docker stands on a few pillars that were present in UNIX systems for a long time.
+* chroot (1979)
+* unshare (2007)
+* fork (1960s)
+* exec ()
 
-Also, Docker is not a single technology. It's a big product.
-So to be precise - here I am building a small runtime to launch applications with an isolated filesystem and process namespace.
-Networking, "copy-on-write" file system, Docker Hub internals, and many other things are not covered for brevity.
-
-# AI usage
-My rule here is: embrace struggle where it improves me. Skip it where I risk doing something unnecessary.
-
-I highly recommend using AI only as a search engine or a "mentor".
-You can simply copy [CLAUDE.md](CLAUDE.md) and make sure your AI does not give you shortcuts.
-In "mentor mode" AI can:
-- give you references to legendary StackOverflow questions and LWN articles;
-- explain unclear parts of man pages;
-- help you when you are stuck. For example, I got stuck with Ubuntu's default `kernel.apparmor_restrict_unprivileged_userns=1`.
-  Without AI, I'd need to go off course and traverse half of the Internet to understand what's going on. With AI, I was able to solve it in 15 minutes.
-
-I don't recommend using AI to check program correctness or code for you.
-The main objective here is struggling with the right things:
-- building code that touches the OS;
-- making bugs;
-- stepping through a debugger hundreds of times;
-- inspecting memory and variables.
+---
 
 # A bit of history
 
@@ -43,15 +37,14 @@ One thing to note: Docker is built on pillars that were already present in the L
 Some of them - for decades. So Docker wasn't some unique [OS-level virtualization
 wiki](https://en.wikipedia.org/wiki/OS-level_virtualization) technology. There were `chroot` (1982), FreeBSD jail (2000), and LXC (2008) well before Docker.
 
-But what made Docker unique and led it to become a de facto standard technology?
-In my humble opinion, it's the Dockerfile, Docker Hub, and community.
+But what made Docker unique and led it to become a de facto standard technology? It's Dockerfile, Docker Hub, and community.
 
 Dockerfile is like a common protocol, a recipe. So everyone can use it and build images in a repeatable way.
 
 Docker Hub is a way to share those images, just like on Instagram (emm... like a Binary Instagram). Think about open-source software. It became a thing in the 1980s but really took off with GitHub.
 Same thing with Docker - it was possible to isolate applications before Docker, but Docker made it easy and built a community around it.
 
-Let's grab a few tools and start building our Docker. With ~~blackjack~~, and ... My apologies. I forgot to behave. Will not slip again.
+Let's grab a few tools and start building our Docker runtime.
 
 # Step 1. Set up your tool belt
 
@@ -83,7 +76,7 @@ This is something that will keep you sane while debugging your code.
 
 ## Syscalls
 
-If you spent your life on Windows, or only programmed under frameworks like Spring Boot, FastAPI, or Laravel and never touched Linux, we need to set the ground (BTW, that's my description - so don't take it as an offense).
+If you spent your life on Windows, or only programmed applications with, we need to set the ground.
 
 Since we decided to speak to the OS directly, we need to know the way. And the way to do it is called a syscall (a system call). In Windows there are Win32/64 calls - in UNIX they are syscalls.
 
@@ -151,9 +144,8 @@ cleanup:
     }
 }
 ```
-Those `GUARD`s are "poor man's error handling".
+Those `GUARD`s are "poor man's error handling". 
 
-If you professionally programmed in C, I feel that you might hate me for this. For anyone who is going to write C - don't do this at work.
 
 I have a few excuses:
 1. C is verbose. Proper error handling will discourage reading the code - it will be too verbose.
